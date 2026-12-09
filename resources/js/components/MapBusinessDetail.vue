@@ -3,9 +3,10 @@ import { Form, Link } from '@inertiajs/vue3';
 import { Search, Sparkles, X } from '@lucide/vue';
 import BusinessController from '@/actions/App/Http/Controllers/BusinessController';
 import DeepDiveController from '@/actions/App/Http/Controllers/DeepDiveController';
+import BusinessMark from '@/components/BusinessMark.vue';
 import BusinessVoteButton from '@/components/BusinessVoteButton.vue';
 import { Button } from '@/components/ui/button';
-import { dollars, flagColor, ruleDetail } from '@/lib/businesses';
+import { dollars, ruleDetail, ruleIcon } from '@/lib/businesses';
 import { show as showBusiness } from '@/routes/businesses';
 import { show as showTarget } from '@/routes/targets';
 import type { MapBusiness, ScreeningRuleDetail } from '@/types';
@@ -34,9 +35,10 @@ const emit = defineEmits<{
         aria-label="Selected business"
     >
         <header class="flex items-start gap-3">
-            <span
-                class="mt-1.5 size-3 shrink-0 rounded-full"
-                :style="{ backgroundColor: flagColor(business.flags.length) }"
+            <BusinessMark
+                size="md"
+                :rules="business.flags.map((flag) => flag.rule)"
+                :origin="business.origin.value"
             />
             <div class="min-w-0 flex-1">
                 <h2 class="font-semibold">{{ business.name }}</h2>
@@ -66,24 +68,27 @@ const emit = defineEmits<{
                 :key="flag.rule"
                 class="space-y-1"
             >
-                <p class="text-sm font-medium">
+                <p class="flex items-center gap-2 text-sm font-medium">
+                    <component
+                        :is="ruleIcon(flag.rule)"
+                        class="size-4 shrink-0 text-violet-600 dark:text-violet-400"
+                    />
                     {{ ruleDetail(rules, flag.rule)?.label ?? flag.rule }}
                 </p>
-                <ul class="space-y-0.5 text-sm">
+                <ul class="space-y-0.5 pl-6 text-sm">
                     <li v-for="fact in flag.facts" :key="fact">{{ fact }}</li>
                 </ul>
-                <p class="text-xs text-muted-foreground">
-                    {{ ruleDetail(rules, flag.rule)?.explanation }}
-                </p>
-                <p
+                <details
                     v-if="ruleDetail(rules, flag.rule)"
-                    class="text-xs text-muted-foreground"
+                    class="pl-6 text-xs text-muted-foreground"
                 >
-                    Relates to:
-                    <span class="font-medium text-foreground">{{
-                        ruleDetail(rules, flag.rule)!.vector
-                    }}</span>
-                </p>
+                    <summary class="w-fit cursor-pointer hover:text-foreground">
+                        About this pattern
+                    </summary>
+                    <p class="mt-1">
+                        {{ ruleDetail(rules, flag.rule)!.explanation }}
+                    </p>
+                </details>
             </li>
         </ul>
 

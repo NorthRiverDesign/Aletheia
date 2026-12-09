@@ -4,10 +4,11 @@ import { RefreshCw, ScanSearch } from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
+import BusinessMark from '@/components/BusinessMark.vue';
 import ScreeningRunStatus from '@/components/ScreeningRunStatus.vue';
 import type { BusinessLayerStatus } from '@/composables/useBusinessLayer';
 import { formatMiles } from '@/composables/useNearMe';
-import { flagColor, ruleDetail } from '@/lib/businesses';
+import { ruleDetail } from '@/lib/businesses';
 import { cn } from '@/lib/utils';
 import { show as showBusiness } from '@/routes/businesses';
 import type {
@@ -212,13 +213,9 @@ const date = (iso: string) =>
                             )
                         "
                     >
-                        <span
-                            class="size-2.5 shrink-0 rounded-full"
-                            :style="{
-                                backgroundColor: flagColor(
-                                    business.flags.length,
-                                ),
-                            }"
+                        <BusinessMark
+                            :rules="business.flags.map((flag) => flag.rule)"
+                            :origin="business.origin.value"
                         />
                         <button
                             type="button"

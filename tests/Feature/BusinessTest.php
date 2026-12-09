@@ -69,7 +69,7 @@ test('members see a business profile with its connections but not its leads', fu
             ->component('businesses/Show')
             ->where('business.name', 'CAFE BISTRO LLC')
             ->has('business.records.ppp', 1)
-            ->where('connections.same_address', [['id' => $neighbor->id, 'name' => $neighbor->name]])
+            ->where('connections.same_address', [['id' => $neighbor->id, 'name' => $neighbor->name, 'rules' => ['ppp_over_payroll_cap'], 'origin' => 'screening']])
             ->where('leads', null)
             ->where('can.investigate', false)
             ->where('awards', null));

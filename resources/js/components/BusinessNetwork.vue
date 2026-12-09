@@ -1,66 +1,79 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { Network } from '@lucide/vue';
-import Heading from '@/components/Heading.vue';
-import { flagColor } from '@/lib/businesses';
-import { plural } from '@/lib/mapPlaces';
+import { computed } from 'vue';
+import BusinessMark from '@/components/BusinessMark.vue';
 import { show as showBusiness } from '@/routes/businesses';
-import type { LinkedBusiness } from '@/types';
+import type { BusinessMatches, LinkedBusiness } from '@/types';
 
-/** Other businesses tied to this one through a recorded person, organization or address. */
-defineProps<{
+/**
+ * Every other business tied to this one: through a recorded person, organization or address, or
+ * by sharing its address or name. Most ties first.
+ */
+const props = defineProps<{
     linked: LinkedBusiness[];
+    matches: BusinessMatches;
 }>();
+
+const rows = computed(() => {
+    const rows = new Map<
+        number,
+        Pick<LinkedBusiness, 'id' | 'name' | 'city' | 'rules' | 'origin'> & {
+            reasons: string[];
+        }
+    >();
+
+    for (const other of props.linked) {
+        rows.set(other.id, { ...other, reasons: [...other.reasons] });
+    }
+
+    for (const other of props.matches.same_address) {
+        const row = rows.get(other.id) ?? { ...other, city: null, reasons: [] };
+        row.reasons.push('Same address');
+        rows.set(other.id, row);
+    }
+
+    for (const other of props.matches.same_name) {
+        const row = rows.get(other.id) ?? { ...other, reasons: [] };
+        row.reasons.push(`Same name, at ${other.address}`);
+        rows.set(other.id, row);
+    }
+
+    return [...rows.values()].sort(
+        (a, b) =>
+            b.reasons.length - a.reasons.length || a.name.localeCompare(b.name),
+    );
+});
 </script>
 
 <template>
-    <section class="space-y-3">
-        <Heading
-            variant="small"
-            title="Connected businesses"
-            description="Tied through the people, organizations and addresses recorded here and on other businesses."
-        />
-        <ul v-if="linked.length" class="divide-y rounded-xl border">
-            <li
-                v-for="other in linked"
-                :key="other.id"
-                class="flex items-start gap-3 p-3"
-            >
-                <span
-                    class="mt-1.5 size-2.5 shrink-0 rounded-full"
-                    :style="{ backgroundColor: flagColor(other.flag_count) }"
-                />
-                <div class="min-w-0 flex-1 text-sm">
-                    <p class="flex flex-wrap items-baseline gap-x-2">
-                        <Link
-                            :href="showBusiness(other.id)"
-                            class="font-medium hover:underline"
-                            >{{ other.name }}</Link
-                        >
-                        <span v-if="other.city" class="text-muted-foreground">{{
-                            other.city
-                        }}</span>
-                        <span
-                            v-if="other.flag_count"
-                            class="text-xs text-violet-700 dark:text-violet-300"
-                            >{{ plural(other.flag_count, 'flag') }}</span
-                        >
-                    </p>
-                    <ul class="text-muted-foreground">
-                        <li v-for="reason in other.reasons" :key="reason">
-                            {{ reason }}
-                        </li>
-                    </ul>
-                </div>
-            </li>
-        </ul>
-        <p
-            v-else
-            class="flex items-center gap-2 rounded-xl border border-dashed p-4 text-sm text-muted-foreground"
+    <ul class="divide-y rounded-xl ring-1 ring-border">
+        <li
+            v-for="row in rows"
+            :key="row.id"
+            class="flex items-start gap-3 px-4 py-3"
         >
-            <Network class="size-4 shrink-0" />
-            None yet. Connections appear as people, organizations and addresses
-            are recorded here and on other businesses.
-        </p>
-    </section>
+            <BusinessMark :rules="row.rules" :origin="row.origin" />
+            <div class="min-w-0 flex-1 text-sm">
+                <p class="flex flex-wrap items-baseline gap-x-2">
+                    <Link
+                        :href="showBusiness(row.id)"
+                        class="font-medium hover:underline"
+                        >{{ row.name }}</Link
+                    >
+                    <span v-if="row.city" class="text-muted-foreground">{{
+                        row.city
+                    }}</span>
+                </p>
+                <ul class="mt-1 flex flex-wrap gap-1.5">
+                    <li
+                        v-for="reason in row.reasons"
+                        :key="reason"
+                        class="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground"
+                    >
+                        {{ reason }}
+                    </li>
+                </ul>
+            </div>
+        </li>
+    </ul>
 </template>

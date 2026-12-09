@@ -260,6 +260,7 @@ const area = computed(() =>
               latitude: origin.value.latitude,
               longitude: origin.value.longitude,
               radius: nearMe.meters(),
+              zip: origin.value.zip,
           }
         : null,
 );
@@ -523,7 +524,35 @@ onMounted(() => {
     if (props.places.some((place) => place.id === id)) {
         select(id, true);
     }
+
+    // From a business's page: center on it, then open it once its pins arrive.
+    const [latitude, longitude] = (params.get('at') ?? '')
+        .split(',')
+        .map(Number);
+    const business = Number(params.get('business'));
+
+    if (business && Number.isFinite(latitude) && Number.isFinite(longitude)) {
+        pendingBusiness.value = business;
+        layers.value.businesses = true;
+        panel.value = 'businesses';
+        mapView.value?.leaflet()?.setView([latitude, longitude], 15);
+    }
 });
+
+const pendingBusiness = ref<number | null>(null);
+
+watch(
+    () => businessLayer.businesses.value,
+    (businesses) => {
+        if (
+            pendingBusiness.value !== null &&
+            businesses.some((business) => business.id === pendingBusiness.value)
+        ) {
+            selectBusiness(pendingBusiness.value);
+            pendingBusiness.value = null;
+        }
+    },
+);
 
 const detail = ref<InstanceType<typeof MapPlaceDetail>>();
 
@@ -541,9 +570,9 @@ function showDetails() {
 
 type Panel = 'places' | 'businesses' | 'activity' | 'overview';
 
-const panel = ref<Panel>('places');
+// Businesses are what Aletheia looks for, so their list comes first.
+const panel = ref<Panel>('businesses');
 const tabs = computed<{ value: Panel; label: string; count?: number }[]>(() => [
-    { value: 'places', label: 'Places', count: listed.value.length },
     {
         value: 'businesses',
         label: 'Businesses',
@@ -551,6 +580,7 @@ const tabs = computed<{ value: Panel; label: string; count?: number }[]>(() => [
             ? listedBusinesses.value.length
             : undefined,
     },
+    { value: 'places', label: 'Places', count: listed.value.length },
     ...(isAdmin.value
         ? [
               {

@@ -409,13 +409,55 @@ export type BusinessLink = {
     verified: boolean;
 };
 
+/** What a business's icon is drawn from. */
+export type BusinessMarkData = {
+    rules: string[];
+    origin: BusinessOrigin;
+};
+
 /** Another business tied to this one, and why. */
-export type LinkedBusiness = {
+export type LinkedBusiness = BusinessMarkData & {
     id: number;
     name: string;
     city: string | null;
     flag_count: number;
     reasons: string[];
+    /** The links here the tie runs through; empty when it runs straight to this business. */
+    via: number[];
+};
+
+/** Other businesses Aletheia holds at the same address or under the same name. */
+export type BusinessMatches = {
+    same_address: (BusinessMarkData & { id: number; name: string })[];
+    same_name: (BusinessMarkData & {
+        id: number;
+        name: string;
+        address: string;
+        city: string | null;
+    })[];
+};
+
+/** Federal awards to the business's name, looked up live. */
+export type LiveAwards = {
+    status: 'loaded' | 'failed';
+    awards: {
+        recipient_id: string;
+        name: string;
+        kind: string;
+        amount_cents: number;
+    }[];
+};
+
+export type BusinessLeadSummary = {
+    id: number;
+    title: string;
+    risk_score: number;
+};
+
+/** Reviewers only: leads on the business's own target, and elsewhere that name it. */
+export type BusinessLeads = {
+    target: BusinessLeadSummary[];
+    mentions: (BusinessLeadSummary & { target: string | null })[];
 };
 
 /** AI research into one business. */

@@ -1,20 +1,15 @@
 <script setup lang="ts">
-import { Form } from '@inertiajs/vue3';
 import { ExternalLink, Sparkles } from '@lucide/vue';
 import { useIntervalFn, useNow } from '@vueuse/core';
 import { computed } from 'vue';
-import DeepDiveController from '@/actions/App/Http/Controllers/DeepDiveController';
 import RiskScore from '@/components/RiskScore.vue';
-import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { timeAgo } from '@/lib/utils';
 import type { DeepDive } from '@/types';
 
-/** AI research into the business: start it, follow it, and read what it found. Reviewers only. */
+/** AI research into the business: follow it, and read what it found. Reviewers only. */
 const props = defineProps<{
-    businessId: number;
     deepDive: DeepDive | null;
-    canResearch: boolean;
 }>();
 
 const now = useNow({ scheduler: (cb) => useIntervalFn(cb, 10000) });
@@ -30,11 +25,6 @@ const stuck = computed(
         props.deepDive?.created_at != null &&
         now.value.getTime() - Date.parse(props.deepDive.created_at) > 60000,
 );
-const coolingDown = computed(
-    () =>
-        props.deepDive?.cooldown_until != null &&
-        Date.parse(props.deepDive.cooldown_until) > now.value.getTime(),
-);
 
 const date = (value: string) =>
     new Date(value).toLocaleString(undefined, {
@@ -47,7 +37,7 @@ const date = (value: string) =>
 
 <template>
     <section
-        class="space-y-4 rounded-xl border p-4"
+        class="space-y-4 rounded-2xl bg-indigo-50/60 p-5 ring-1 ring-indigo-100 dark:bg-indigo-950/30 dark:ring-indigo-900/60"
         aria-labelledby="deep-dive-title"
         :aria-busy="inProgress"
     >
@@ -65,10 +55,9 @@ const date = (value: string) =>
         </header>
 
         <p v-if="!deepDive" class="text-sm text-muted-foreground">
-            Research into who is behind this business and what it is tied to,
-            from state business registries, contracts, filings and news. The
-            people, organizations and addresses it finds connect this business
-            to others.
+            Not researched yet. A deep dive reads state business registries,
+            contracts, filings and news for who is behind this business, and
+            draws what it finds onto the connection board.
         </p>
 
         <div
@@ -111,7 +100,11 @@ const date = (value: string) =>
         </p>
 
         <template v-else>
-            <p class="text-sm leading-6">{{ deepDive.summary }}</p>
+            <p
+                class="border-l-2 border-indigo-300 pl-3 text-sm leading-6 dark:border-indigo-700"
+            >
+                {{ deepDive.summary }}
+            </p>
 
             <div v-if="deepDive.concerns.length" class="space-y-2">
                 <h3 class="text-xs font-medium text-muted-foreground">
@@ -163,30 +156,5 @@ const date = (value: string) =>
                 }}
             </p>
         </template>
-
-        <Form
-            v-if="canResearch && !inProgress"
-            v-bind="DeepDiveController.store.form(businessId)"
-            :options="{ preserveScroll: true }"
-            #default="{ processing }"
-        >
-            <Button
-                type="submit"
-                :variant="deepDive ? 'secondary' : 'default'"
-                class="w-full"
-                :disabled="processing || coolingDown"
-            >
-                <Sparkles />
-                {{
-                    coolingDown
-                        ? `Again after ${date(deepDive!.cooldown_until!)}`
-                        : status === 'failed'
-                          ? 'Try again'
-                          : deepDive
-                            ? 'Research again'
-                            : 'Start deep dive'
-                }}
-            </Button>
-        </Form>
     </section>
 </template>

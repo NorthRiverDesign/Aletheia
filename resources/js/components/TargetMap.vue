@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { Navigation } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
     arc,
     createMap,
     defaultCenter,
     defaultZoom,
+    iconMarkup,
     L,
     latLngBounds,
     riskColor,
@@ -19,6 +21,8 @@ export type MapArea = {
     longitude: number;
     /** In meters. */
     radius: number;
+    /** The ZIP code it was found from, or null for the device's own location. */
+    zip?: string | null;
 };
 
 export type MapLayers = {
@@ -808,14 +812,24 @@ function drawArea() {
         dashArray: '4 6',
         fillOpacity: 0.04,
     }).addTo(groups.home);
-    L.circleMarker(center, {
-        ...style,
-        radius: 6,
-        color: '#ffffff',
-        weight: 3,
-        fillColor: '#4f46e5',
-        fillOpacity: 1,
-    }).addTo(groups.home);
+    const origin = document.createElement('div');
+    origin.className = 'map-origin';
+    origin.innerHTML = `<span>${iconMarkup(Navigation, 12)}</span>`;
+
+    L.marker(center, {
+        pane: 'mapAreas',
+        icon: L.divIcon({ html: origin, className: '', iconSize: [36, 36] }),
+        keyboard: false,
+        // Hovering names it; a click goes through to the map like everywhere else in the area.
+        bubblingMouseEvents: true,
+    })
+        .bindTooltip(
+            props.area.zip
+                ? `Near ZIP code ${props.area.zip}`
+                : 'Your location',
+            { direction: 'top', offset: [0, -14] },
+        )
+        .addTo(groups.home);
 }
 
 function fit() {

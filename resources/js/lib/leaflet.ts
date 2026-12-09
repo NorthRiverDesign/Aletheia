@@ -1,8 +1,35 @@
 import 'leaflet/dist/leaflet.css';
 import * as L from 'leaflet';
+import { h, render } from 'vue';
+import type { Component } from 'vue';
 import type { MapBounds } from '@/types';
 
 export { L };
+
+const iconMarkups = new WeakMap<Component, Map<number, string>>();
+
+/**
+ * An icon component as SVG markup for a marker's HTML, rendered once per icon and size and reused
+ * by every marker that shows it.
+ */
+export function iconMarkup(icon: Component, size = 14) {
+    const sizes = iconMarkups.get(icon) ?? new Map<number, string>();
+    let markup = sizes.get(size);
+
+    if (markup === undefined) {
+        const host = document.createElement('div');
+        render(
+            h(icon, { size, strokeWidth: 2.5, 'aria-hidden': 'true' }),
+            host,
+        );
+        markup = host.innerHTML;
+        render(null, host);
+        sizes.set(size, markup);
+        iconMarkups.set(icon, sizes);
+    }
+
+    return markup;
+}
 
 export function latLngBounds(bounds: MapBounds) {
     return L.latLngBounds(

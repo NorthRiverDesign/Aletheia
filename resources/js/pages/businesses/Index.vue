@@ -2,12 +2,13 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import { ref, watch } from 'vue';
 import AddBusinessDialog from '@/components/AddBusinessDialog.vue';
+import BusinessMark from '@/components/BusinessMark.vue';
 import Heading from '@/components/Heading.vue';
 import Pagination from '@/components/Pagination.vue';
 import RiskScore from '@/components/RiskScore.vue';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
-import { dollars, flagColor } from '@/lib/businesses';
+import { dollars } from '@/lib/businesses';
 import { index, show } from '@/routes/businesses';
 import type { MapBusiness, Option, Paginated } from '@/types';
 
@@ -184,13 +185,11 @@ const researchLabel: Record<string, string> = {
                     >
                         <td class="max-w-80 p-3">
                             <span class="flex items-center gap-2">
-                                <span
-                                    class="size-2.5 shrink-0 rounded-full"
-                                    :style="{
-                                        backgroundColor: flagColor(
-                                            business.flags.length,
-                                        ),
-                                    }"
+                                <BusinessMark
+                                    :rules="
+                                        business.flags.map((flag) => flag.rule)
+                                    "
+                                    :origin="business.origin.value"
                                 />
                                 <Link
                                     :href="show(business.id)"
@@ -200,7 +199,7 @@ const researchLabel: Record<string, string> = {
                                 </Link>
                             </span>
                             <span
-                                class="block truncate pl-4.5 text-xs text-muted-foreground"
+                                class="block truncate pl-8 text-xs text-muted-foreground"
                             >
                                 {{ business.address
                                 }}{{

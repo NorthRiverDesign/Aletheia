@@ -4,8 +4,8 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import type { Ref } from 'vue';
 import BusinessMapController from '@/actions/App/Http/Controllers/BusinessMapController';
 import ScreeningRunController from '@/actions/App/Http/Controllers/ScreeningRunController';
-import { flagColor } from '@/lib/businesses';
-import { L } from '@/lib/leaflet';
+import { businessIcon, flagColor } from '@/lib/businesses';
+import { iconMarkup, L } from '@/lib/leaflet';
 import type {
     BusinessView,
     MapBusiness,
@@ -47,7 +47,6 @@ export function useBusinessLayer(options: {
 
     let attached: L.Map | null = null;
     let layer: L.LayerGroup | null = null;
-    let renderer: L.Renderer | null = null;
     // Only the newest request may draw, so a slow answer for an old view can't replace a newer one.
     let attempt = 0;
 
@@ -126,6 +125,34 @@ export function useBusinessLayer(options: {
         return content;
     }
 
+    function pinIcon(lead: MapBusiness, count: number, selected: boolean) {
+        const pin = document.createElement('div');
+        pin.className = selected
+            ? 'business-pin business-pin-selected'
+            : 'business-pin';
+        pin.style.setProperty('--pin', flagColor(lead.flags.length));
+        pin.innerHTML = iconMarkup(
+            businessIcon(
+                lead.flags.map((flag) => flag.rule),
+                lead.origin.value,
+            ),
+        );
+
+        if (count > 1) {
+            const badge = document.createElement('span');
+            badge.className = 'business-pin-count';
+            badge.textContent = String(count);
+            pin.append(badge);
+        }
+
+        return L.divIcon({
+            html: pin,
+            className: 'business-pin-icon',
+            iconSize: [26, 26],
+            iconAnchor: [13, 13],
+        });
+    }
+
     function draw() {
         if (!attached || !layer) {
             return;
@@ -160,24 +187,21 @@ export function useBusinessLayer(options: {
             const selected = members.some(
                 (member) => member.id === options.selectedId.value,
             );
-            const flags = Math.max(
-                ...members.map((member) => member.flags.length),
+            // The pin speaks for its most-flagged business.
+            const lead = members.reduce((most, member) =>
+                member.flags.length > most.flags.length ? member : most,
             );
 
-            L.circleMarker([members[0].latitude!, members[0].longitude!], {
+            L.marker([members[0].latitude!, members[0].longitude!], {
                 pane: PANE,
-                renderer: renderer!,
-                radius: members.length > 1 ? 8 : 6,
-                color: selected ? '#1e1b4b' : '#ffffff',
-                weight: selected ? 3 : 1.5,
-                fillColor: flagColor(flags),
-                fillOpacity: 0.9,
+                icon: pinIcon(lead, members.length, selected),
+                keyboard: false,
                 // Keep the click off the map, which would clear the selection or place a target.
                 bubblingMouseEvents: false,
             })
                 .bindTooltip(tooltip(members), {
                     direction: 'top',
-                    offset: [0, -6],
+                    offset: [0, -14],
                 })
                 .on('click', () => options.onSelect(members[0].id))
                 .addTo(layer);
@@ -191,18 +215,28 @@ export function useBusinessLayer(options: {
             map.createPane(PANE).style.zIndex = '430';
         }
 
-        renderer = L.svg({ pane: PANE });
         layer = L.layerGroup().addTo(map);
         map.on('moveend', loadSoon);
+        map.on('zoomend', scale);
+        scale();
         void load();
+    }
+
+    // Pins shrink as the map zooms out, so a whole county stays readable; icons show in full close up.
+    function scale() {
+        const zoom = attached?.getZoom() ?? 0;
+        const pane = attached?.getPane(PANE);
+
+        pane?.classList.toggle('business-pins-far', zoom < 11);
+        pane?.classList.toggle('business-pins-mid', zoom >= 11 && zoom < 13);
     }
 
     function detach() {
         attached?.off('moveend', loadSoon);
+        attached?.off('zoomend', scale);
         layer?.remove();
         attached = null;
         layer = null;
-        renderer = null;
     }
 
     // The map is created after this composable, so wait for it.
