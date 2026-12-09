@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
@@ -60,6 +60,9 @@ function applyFilters(): void {
 }
 
 watch([category, sort], applyFilters);
+
+/** Members vote; contributors and admins can also propose. */
+const canPropose = computed(() => usePage().props.auth.canPropose);
 </script>
 
 <template>
@@ -69,9 +72,9 @@ watch([category, sort], applyFilters);
         <div class="flex flex-wrap items-start justify-between gap-4">
             <Heading
                 title="Fraud vectors"
-                description="Known patterns of fraud to look for. Upvote the ones you want checked first, or suggest a new one."
+                description="Known patterns of fraud to look for. Upvote the ones you want checked first."
             />
-            <Button as-child>
+            <Button v-if="canPropose" as-child>
                 <Link :href="create()"><Plus /> Suggest a vector</Link>
             </Button>
         </div>
@@ -161,8 +164,10 @@ watch([category, sort], applyFilters);
             v-else
             class="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground"
         >
-            No vectors match. Know a pattern worth checking?
-            <Link :href="create()" class="underline">Suggest it</Link>.
+            No vectors match.
+            <template v-if="canPropose">
+                <Link :href="create()" class="underline">Suggest it</Link>.
+            </template>
         </p>
 
         <Pagination :paginator="vectors" />

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
@@ -60,6 +60,9 @@ function applyFilters(): void {
 }
 
 watch([type, sort], applyFilters);
+
+/** Members vote; contributors and admins can also propose. */
+const canPropose = computed(() => usePage().props.auth.canPropose);
 </script>
 
 <template>
@@ -71,7 +74,7 @@ watch([type, sort], applyFilters);
                 title="Targets"
                 description="Cities, counties, agencies, and programs to examine. Upvote where you want the platform to look next."
             />
-            <Button as-child>
+            <Button v-if="canPropose" as-child>
                 <Link :href="create()"><Plus /> Suggest a target</Link>
             </Button>
         </div>
@@ -159,8 +162,10 @@ watch([type, sort], applyFilters);
             v-else
             class="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground"
         >
-            No targets match. Somewhere that deserves a closer look?
-            <Link :href="create()" class="underline">Suggest it</Link>.
+            No targets match.
+            <template v-if="canPropose">
+                <Link :href="create()" class="underline">Suggest it</Link>.
+            </template>
         </p>
 
         <Pagination :paginator="targets" />

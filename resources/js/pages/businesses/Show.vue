@@ -4,6 +4,7 @@ import { ExternalLink, Search, ShieldAlert } from '@lucide/vue';
 import { computed } from 'vue';
 import BusinessController from '@/actions/App/Http/Controllers/BusinessController';
 import BusinessConnectionList from '@/components/BusinessConnectionList.vue';
+import BusinessVoteButton from '@/components/BusinessVoteButton.vue';
 import Heading from '@/components/Heading.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -38,7 +39,7 @@ const props = defineProps<{
         target: Lead[];
         mentions: (Lead & { target: string | null })[];
     } | null;
-    /** Deferred: looked up live after the page loads. */
+    /** Deferred: looked up live after the page loads; null for members, who see stored records only. */
     awards?: {
         status: 'loaded' | 'failed';
         awards: {
@@ -47,11 +48,9 @@ const props = defineProps<{
             kind: string;
             amount_cents: number;
         }[];
-    };
-    can: { investigate: boolean };
+    } | null;
+    can: { investigate: boolean; analyze: boolean };
 }>();
-
-const isReviewer = computed(() => props.leads !== null);
 
 /** Other PPP borrowers at the address, kept with the shared-address flag. */
 const sharedNames = computed(
@@ -90,7 +89,12 @@ const date = (value: string) =>
                     Screened {{ date(business.screened_at) }}
                 </p>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-3">
+                <BusinessVoteButton
+                    :business-id="business.id"
+                    :count="business.votes_count"
+                    :voted="business.has_voted"
+                />
                 <Link
                     v-if="target"
                     :href="showTarget(target.id)"
@@ -105,7 +109,9 @@ const date = (value: string) =>
                 >
                     <Button type="submit" :disabled="processing">
                         <Search />
-                        {{ isReviewer ? 'Investigate' : 'Suggest as a target' }}
+                        {{
+                            can.analyze ? 'Investigate' : 'Propose as a target'
+                        }}
                     </Button>
                 </Form>
             </div>

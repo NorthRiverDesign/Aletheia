@@ -5,6 +5,8 @@ use App\Enums\UsState;
 use App\Models\Business;
 use App\Models\ScreenedArea;
 use App\Models\Target;
+use App\Models\User;
+use App\Models\Vote;
 use App\Services\Businesses\BusinessScreen;
 use App\Services\Businesses\DatasetUnreadable;
 use Illuminate\Http\Client\Request;
@@ -181,6 +183,8 @@ test('a rerun drops businesses that no longer match, but keeps one under investi
 
     $alpha = Business::where('name', 'Alpha LLC')->sole();
     $alpha->update(['target_id' => Target::factory()->create()->id]);
+    $alpha->toggleVoteFrom(User::factory()->create());
+    Business::where('name', 'Beta Inc')->sole()->toggleVoteFrom(User::factory()->create());
 
     $geocodedBefore = count(Http::recorded(fn (Request $request) => str_contains($request->url(), 'geocoding')));
 
@@ -190,7 +194,9 @@ test('a rerun drops businesses that no longer match, but keeps one under investi
     expect($result)->toMatchArray(['flagged' => 3, 'removed' => 5, 'kept' => 1])
         ->and(Business::pluck('name')->sort()->values()->all())->toBe(['Alpha LLC', 'Café – Bistro LLC', 'Front One LLC', 'Front Two LLC'])
         ->and($alpha->fresh())->flags->toBe([])->flag_count->toBe(0)->target_id->not->toBeNull()
-        ->and(ScreenedArea::sole()->flagged)->toBe(3);
+        ->and(ScreenedArea::sole()->flagged)->toBe(3)
+        ->and(Vote::count())->toBe(1)
+        ->and($alpha->fresh()->votes_count)->toBe(1);
 
     // Businesses already placed keep their points instead of going back to the geocoder.
     expect(count(Http::recorded(fn (Request $request) => str_contains($request->url(), 'geocoding'))))->toBe($geocodedBefore);

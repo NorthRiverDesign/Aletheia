@@ -43,9 +43,9 @@ test('password reset emails are limited per IP address', function () {
     $this->post(route('password.email'), ['email' => 'b@example.com'])->assertTooManyRequests();
 });
 
-test('suggestions are limited per member, but not for admins', function () {
+test('suggestions are limited per contributor, but not for admins', function () {
     config(['security.throttle.suggestions_per_hour' => 1]);
-    $member = User::factory()->create();
+    $member = User::factory()->contributor()->create();
     $admin = User::factory()->admin()->create();
 
     $this->actingAs($member)->post(route('targets.store'), targetPayload())->assertRedirect();
@@ -59,7 +59,7 @@ test('suggestions are limited per member, but not for admins', function () {
 
 test('a throttled form submission goes back with a toast', function () {
     config(['security.throttle.writes_per_minute' => 1]);
-    $member = User::factory()->create();
+    $member = User::factory()->contributor()->create();
 
     $this->actingAs($member)->post(route('targets.store'), targetPayload());
 

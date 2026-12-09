@@ -41,6 +41,8 @@ class BusinessResource extends JsonResource
             'ppp_cents' => $this->pppTotalCents(),
             'ppp_loans' => count($this->records['ppp'] ?? []),
             'federal_cents' => $this->federalTotalCents(),
+            'votes_count' => $this->votes_count,
+            'has_voted' => (bool) $this->resource->getAttribute('has_voted'),
             'target_id' => $this->target_id,
             'screened_at' => $this->screened_at->toIso8601String(),
         ];

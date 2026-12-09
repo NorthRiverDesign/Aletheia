@@ -7,6 +7,7 @@ namespace App\Services\Businesses;
 use App\Enums\UsState;
 use App\Models\Business;
 use App\Models\ScreenedArea;
+use App\Models\Vote;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -187,7 +188,11 @@ class BusinessScreen
             ->whereNotIn('id', $saved);
 
         $kept = (clone $stale)->whereNotNull('target_id')->update(['flags' => '[]', 'flag_count' => 0]);
-        $removed = (clone $stale)->whereNull('target_id')->delete();
+
+        // Votes have no foreign key to cascade through, so they go with the business.
+        $dropped = (clone $stale)->whereNull('target_id')->pluck('id');
+        Vote::query()->where('votable_type', (new Business)->getMorphClass())->whereIn('votable_id', $dropped)->delete();
+        $removed = Business::query()->whereKey($dropped)->delete();
 
         ScreenedArea::updateOrCreate(
             ['state' => UsState::from($area['state']), 'county_fips' => $area['county_fips']],

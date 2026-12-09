@@ -5,6 +5,8 @@ export type User = {
     avatar?: string;
     email_verified_at: string | null;
     is_admin: boolean;
+    /** May propose vectors and targets; a tier admins grant. */
+    is_contributor: boolean;
     two_factor_enabled?: boolean;
     created_at: string;
     updated_at: string;
@@ -13,6 +15,8 @@ export type User = {
 
 export type Auth = {
     user: User;
+    /** Members vote; contributors and admins may also propose vectors and targets. */
+    canPropose: boolean;
 };
 
 export type Passkey = {

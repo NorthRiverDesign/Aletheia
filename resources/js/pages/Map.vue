@@ -74,6 +74,7 @@ const props = defineProps<{
 }>();
 
 const isAdmin = computed(() => usePage().props.auth.user.is_admin);
+const canPropose = computed(() => usePage().props.auth.canPropose);
 
 const isHighRisk = (place: MapPlace) =>
     hasLeads(place) && (place.max_risk_score ?? 0) >= 75;
@@ -387,6 +388,7 @@ const listedBusinesses = computed(() => {
             miles
                 ? (miles.get(a.id) ?? Infinity) - (miles.get(b.id) ?? Infinity)
                 : b.flags.length - a.flags.length ||
+                  b.votes_count - a.votes_count ||
                   a.name.localeCompare(b.name),
         );
 });
@@ -1073,7 +1075,9 @@ watch(
                     :business="selectedBusiness"
                     :neighbors="businessNeighbors"
                     :rules="screeningRules"
-                    :reviewer="isAdmin"
+                    :can-propose="canPropose"
+                    :can-analyze="isAdmin"
+                    @voted="businessLayer.reload"
                     @select="(id) => selectBusiness(id, true)"
                     @close="selectBusiness(null)"
                 />

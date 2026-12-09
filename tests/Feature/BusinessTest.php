@@ -71,8 +71,8 @@ test('members see a business profile with its connections but not its leads', fu
             ->has('business.records.ppp', 1)
             ->where('connections.same_address', [['id' => $neighbor->id, 'name' => $neighbor->name]])
             ->where('leads', null)
-            ->where('can.investigate', true)
-            ->missing('awards'));
+            ->where('can.investigate', false)
+            ->where('awards', null));
 });
 
 test('reviewers see open leads that name the business', function () {
@@ -91,7 +91,7 @@ test('reviewers see open leads that name the business', function () {
             ->where('leads.mentions.0.id', $naming->id));
 });
 
-test('federal awards to the same name load after the page, and a failed lookup is tried again', function () {
+test('for contributors, federal awards to the same name load after the page, and a failed lookup is tried again', function () {
     Http::preventStrayRequests();
     $business = Business::factory()->create(['name' => 'CAFE BISTRO LLC']);
     Http::fakeSequence('api.usaspending.gov/*')
@@ -101,7 +101,7 @@ test('federal awards to the same name load after the page, and a failed lookup i
             ['recipient_id' => 'r-2-C', 'name' => 'CAFE BISTRO HOLDINGS LLC', 'amount' => 9000],
         ]])
         ->push(['results' => []]);
-    $member = User::factory()->create();
+    $member = User::factory()->contributor()->create();
 
     $this->actingAs($member)
         ->get(route('businesses.show', $business))
@@ -149,12 +149,16 @@ test('investigating as a reviewer makes an active target and queues the vector t
     expect(Target::count())->toBe(1)->and(Analysis::count())->toBe(1);
 });
 
-test('members can suggest a flagged business as a target, without starting analyses', function () {
+test('contributors can propose a flagged business as a target, without starting analyses', function () {
     Queue::fake();
     $this->seed(VectorCatalogSeeder::class);
     $business = Business::factory()->create();
 
     $this->actingAs(User::factory()->create())
+        ->post(route('businesses.investigate', $business))
+        ->assertForbidden();
+
+    $this->actingAs(User::factory()->contributor()->create())
         ->post(route('businesses.investigate', $business))
         ->assertRedirect();
 
@@ -177,4 +181,35 @@ test('investigating queues nothing when the flagged vector is not active', funct
         ->assertRedirect();
 
     expect(Target::count())->toBe(1)->and(Analysis::count())->toBe(0);
+});
+
+test('members upvote flagged businesses, and a second click takes the vote back', function () {
+    $business = Business::factory()->at(42.6, -82.9)->create();
+    $member = User::factory()->create();
+
+    $this->actingAs($member)
+        ->postJson(route('businesses.vote', $business))
+        ->assertOk()
+        ->assertExactJson(['votes_count' => 1, 'has_voted' => true]);
+
+    $this->getJson(route('map.businesses', MACOMB_VIEW))
+        ->assertJsonPath('businesses.0.votes_count', 1)
+        ->assertJsonPath('businesses.0.has_voted', true);
+
+    $this->postJson(route('businesses.vote', $business))
+        ->assertExactJson(['votes_count' => 0, 'has_voted' => false]);
+
+    expect($business->fresh()->votes_count)->toBe(0);
+});
+
+test('the overview lists the flagged businesses members most want checked', function () {
+    $wanted = Business::factory()->create(['votes_count' => 3]);
+    Business::factory()->create(['votes_count' => 0]);
+    Business::factory()->create(['votes_count' => 5, 'target_id' => Target::factory()->create()->id]);
+
+    $this->actingAs(User::factory()->create())
+        ->get(route('map'))
+        ->assertInertia(fn (Assert $page) => $page->loadDeferredProps(fn (Assert $reload) => $reload
+            ->has('overview.wantedBusinesses', 1)
+            ->where('overview.wantedBusinesses.0.id', $wanted->id)));
 });

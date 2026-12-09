@@ -233,6 +233,7 @@ export type Member = {
     name: string;
     email: string;
     is_admin: boolean;
+    is_contributor: boolean;
     email_verified: boolean;
     banned_at: string | null;
     ban_reason: string | null;
@@ -241,6 +242,7 @@ export type Member = {
     votes_count: number;
     created_at: string | null;
     can_ban: boolean;
+    can_manage_contributor: boolean;
 };
 
 export type BannedEmailDomain = {
@@ -268,6 +270,8 @@ export type PlatformOverview = {
     };
     proposedVectors: Vector[];
     proposedTargets: Target[];
+    /** Flagged businesses members most want looked into. */
+    wantedBusinesses: MapBusiness[];
     topFindings: Finding[];
     recentAnalyses: Analysis[];
 };
@@ -301,6 +305,8 @@ export type MapBusiness = {
     ppp_cents: number;
     ppp_loans: number;
     federal_cents: number;
+    votes_count: number;
+    has_voted: boolean;
     target_id: number | null;
     screened_at: string;
 };

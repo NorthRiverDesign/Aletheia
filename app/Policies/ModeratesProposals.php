@@ -8,9 +8,10 @@ use App\Models\User;
 use App\Models\Vector;
 
 /**
- * Shared rules for community-managed catalog entries: anyone can suggest and
- * vote, authors can revise their own suggestion until it is reviewed, and
- * admins moderate everything.
+ * Shared rules for community-managed catalog entries: everyone votes,
+ * contributors and admins propose, authors can revise their own suggestion
+ * until it is reviewed, and admins moderate everything. Keeping proposals to a
+ * tier admins grant keeps spam and bad actors out of the catalog.
  */
 trait ModeratesProposals
 {
@@ -26,7 +27,7 @@ trait ModeratesProposals
 
     public function create(User $user): bool
     {
-        return true;
+        return $user->is_admin || $user->is_contributor;
     }
 
     public function update(User $user, Vector|Target $entry): bool

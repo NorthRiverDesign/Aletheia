@@ -2,10 +2,12 @@
 import { Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import AnalysisList from '@/components/AnalysisList.vue';
+import BusinessVoteButton from '@/components/BusinessVoteButton.vue';
 import FindingList from '@/components/FindingList.vue';
 import Heading from '@/components/Heading.vue';
 import VoteButton from '@/components/VoteButton.vue';
 import { plural } from '@/lib/mapPlaces';
+import { show as showBusiness } from '@/routes/businesses';
 import { index as analysesIndex } from '@/routes/analyses';
 import { index as findingsIndex } from '@/routes/findings';
 import {
@@ -91,9 +93,9 @@ const tiles = computed(() => {
 
     <div v-else class="space-y-6">
         <p class="text-sm text-muted-foreground">
-            Members suggest fraud patterns (vectors) and places to look
-            (targets), upvote what matters most, and AI cross-checks them into
-            scored leads for human review.
+            Contributors propose fraud patterns (vectors) and places to look
+            (targets), members upvote what matters most, and AI cross-checks
+            them into scored leads for human review.
         </p>
 
         <p class="flex flex-wrap gap-x-3 gap-y-1 text-sm">
@@ -194,6 +196,46 @@ const tiles = computed(() => {
                 <Link :href="targetsIndex()" class="underline"
                     >Browse targets</Link
                 >.
+            </p>
+        </section>
+
+        <section class="space-y-3">
+            <Heading
+                variant="small"
+                title="Businesses members want checked"
+                description="Flagged businesses with the most upvotes."
+            />
+            <ul
+                v-if="overview.wantedBusinesses.length"
+                class="divide-y rounded-xl border"
+            >
+                <li
+                    v-for="business in overview.wantedBusinesses"
+                    :key="business.id"
+                    class="flex items-center gap-3 p-3"
+                >
+                    <BusinessVoteButton
+                        :business-id="business.id"
+                        :count="business.votes_count"
+                        :voted="business.has_voted"
+                    />
+                    <Link
+                        :href="showBusiness(business.id)"
+                        class="min-w-0 flex-1 hover:underline"
+                    >
+                        <div class="truncate font-medium">
+                            {{ business.name }}
+                        </div>
+                        <div class="truncate text-sm text-muted-foreground">
+                            {{ business.city ?? business.address }},
+                            {{ business.state }}
+                        </div>
+                    </Link>
+                </li>
+            </ul>
+            <p v-else class="text-sm text-muted-foreground">
+                No upvotes yet. Open the Businesses tab to back the ones worth a
+                closer look.
             </p>
         </section>
 

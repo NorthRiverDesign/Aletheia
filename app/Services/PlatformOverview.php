@@ -8,10 +8,12 @@ use App\Enums\AnalysisStatus;
 use App\Enums\FindingStatus;
 use App\Enums\ProposalStatus;
 use App\Http\Resources\AnalysisResource;
+use App\Http\Resources\BusinessResource;
 use App\Http\Resources\FindingResource;
 use App\Http\Resources\TargetResource;
 use App\Http\Resources\VectorResource;
 use App\Models\Analysis;
+use App\Models\Business;
 use App\Models\Finding;
 use App\Models\Target;
 use App\Models\User;
@@ -31,6 +33,7 @@ class PlatformOverview
      *     live: array{places: int, searches: int|null, searched_places: int|null, new_leads: int|null},
      *     proposedVectors: array<int, array<mixed>>,
      *     proposedTargets: array<int, array<mixed>>,
+     *     wantedBusinesses: array<int, array<mixed>>,
      *     topFindings: array<int, array<mixed>>,
      *     recentAnalyses: array<int, array<mixed>>,
      * }
@@ -79,6 +82,17 @@ class PlatformOverview
                 ->limit(self::LIST_LIMIT)
                 ->get()
                 ->map(fn (Target $target) => TargetResource::make($target)->resolve($request))
+                ->all(),
+            'wantedBusinesses' => Business::query()
+                ->flagged()
+                ->whereNull('target_id')
+                ->where('votes_count', '>', 0)
+                ->withVoteFrom($user)
+                ->orderByDesc('votes_count')
+                ->orderByDesc('flag_count')
+                ->limit(self::LIST_LIMIT)
+                ->get()
+                ->map(fn (Business $business) => BusinessResource::make($business)->resolve($request))
                 ->all(),
             'topFindings' => $isReviewer
                 ? Finding::query()

@@ -26,6 +26,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $email_verified_at
  * @property string $password
  * @property bool $is_admin
+ * @property bool $is_contributor May propose vectors and targets; a tier admins grant.
  * @property Carbon|null $banned_at
  * @property string|null $ban_reason
  * @property string|null $two_factor_secret
@@ -49,6 +50,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
      */
     protected $attributes = [
         'is_admin' => false,
+        'is_contributor' => false,
     ];
 
     /**
@@ -62,6 +64,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_admin' => 'boolean',
+            'is_contributor' => 'boolean',
             'banned_at' => 'datetime',
             'two_factor_confirmed_at' => 'datetime',
         ];
@@ -98,8 +101,8 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 
     /**
      * Suspend the account and undo what it did to the shared catalog: its
-     * upvotes stop counting and its suggestions still awaiting review are
-     * rejected. Open sessions and remember-me cookies stop working at once.
+     * upvotes stop counting, its suggestions still awaiting review are
+     * rejected, and it loses the right to propose. Open sessions and remember-me cookies stop working at once.
      */
     public function ban(?string $reason = null): void
     {
@@ -107,6 +110,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             $this->forceFill([
                 'banned_at' => now(),
                 'ban_reason' => $reason,
+                'is_contributor' => false,
                 'remember_token' => Str::random(60),
             ])->save();
 

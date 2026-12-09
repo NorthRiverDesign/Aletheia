@@ -31,7 +31,7 @@ defineProps<{
         target: Lead[];
         mentions: (Lead & { target: string | null })[];
     } | null;
-    /** Undefined until the live lookup arrives. */
+    /** Undefined until the live lookup arrives; null when the viewer doesn't get live lookups. */
     awards?: {
         status: 'loaded' | 'failed';
         awards: {
@@ -40,7 +40,7 @@ defineProps<{
             kind: string;
             amount_cents: number;
         }[];
-    };
+    } | null;
 }>();
 </script>
 
@@ -102,7 +102,7 @@ defineProps<{
             </ul>
         </div>
 
-        <div class="space-y-1">
+        <div v-if="awards !== null" class="space-y-1">
             <p class="text-sm font-medium">
                 Federal awards to this name in {{ business.state }}
             </p>

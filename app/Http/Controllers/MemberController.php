@@ -73,6 +73,34 @@ class MemberController extends Controller
     }
 
     /**
+     * Let a member propose vectors and targets.
+     */
+    public function grantContributor(User $user): RedirectResponse
+    {
+        Gate::authorize('manageContributor', $user);
+
+        $user->forceFill(['is_contributor' => true])->save();
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __(':name can now propose vectors and targets.', ['name' => $user->name])]);
+
+        return back();
+    }
+
+    /**
+     * Take back a member's right to propose. What they already proposed stays for review.
+     */
+    public function revokeContributor(User $user): RedirectResponse
+    {
+        Gate::authorize('manageContributor', $user);
+
+        $user->forceFill(['is_contributor' => false])->save();
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __(':name can vote but no longer propose.', ['name' => $user->name])]);
+
+        return back();
+    }
+
+    /**
      * Restore a suspended member's access.
      */
     public function unban(User $user): RedirectResponse

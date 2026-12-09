@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Enums\ScreeningRule;
 use App\Enums\UsState;
+use App\Models\Concerns\Votable;
 use Carbon\CarbonImmutable;
 use Database\Factories\BusinessFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -37,6 +38,7 @@ use Illuminate\Support\Str;
  * @property array{ppp: list<PppLoan>, federal: list<FederalTotal>} $records
  * @property list<Flag> $flags
  * @property int $flag_count
+ * @property int $votes_count
  * @property CarbonImmutable $screened_at
  * @property int|null $target_id
  * @property CarbonImmutable|null $created_at
@@ -46,7 +48,7 @@ use Illuminate\Support\Str;
 class Business extends Model
 {
     /** @use HasFactory<BusinessFactory> */
-    use HasFactory;
+    use HasFactory, Votable;
 
     /**
      * Get the attributes that should be cast.

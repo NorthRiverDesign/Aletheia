@@ -252,3 +252,24 @@ test('the ban command bans and lifts bans by email', function () {
     $this->artisan('aletheia:ban', ['email' => $admin->email])->assertFailed();
     expect($admin->fresh()->isBanned())->toBeFalse();
 });
+
+test('admins let a member propose and take it back; members cannot', function () {
+    $admin = User::factory()->admin()->create();
+    $member = User::factory()->create();
+
+    $this->actingAs(User::factory()->create())->put(route('members.contributor', $member))->assertForbidden();
+
+    $this->actingAs($admin)->put(route('members.contributor', $member))->assertRedirect();
+    expect($member->fresh()->is_contributor)->toBeTrue();
+
+    $this->actingAs($admin)->delete(route('members.contributor.revoke', $member))->assertRedirect();
+    expect($member->fresh()->is_contributor)->toBeFalse();
+});
+
+test('a ban takes away the right to propose', function () {
+    $contributor = User::factory()->contributor()->create();
+
+    $contributor->ban('Spam');
+
+    expect($contributor->fresh()->is_contributor)->toBeFalse();
+});

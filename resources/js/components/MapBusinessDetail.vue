@@ -2,6 +2,7 @@
 import { Form, Link } from '@inertiajs/vue3';
 import { Search, X } from '@lucide/vue';
 import BusinessController from '@/actions/App/Http/Controllers/BusinessController';
+import BusinessVoteButton from '@/components/BusinessVoteButton.vue';
 import { Button } from '@/components/ui/button';
 import { dollars, flagColor, ruleDetail } from '@/lib/businesses';
 import { show as showBusiness } from '@/routes/businesses';
@@ -13,11 +14,14 @@ const props = defineProps<{
     /** Other flagged businesses at the same point. */
     neighbors: MapBusiness[];
     rules: ScreeningRuleDetail[];
-    /** Reviewers' investigations also start analyses; members suggest a target. */
-    reviewer: boolean;
+    /** Contributors and admins can make the business a target; members vote. */
+    canPropose: boolean;
+    /** Admins' investigations also start analyses. */
+    canAnalyze: boolean;
 }>();
 
 const emit = defineEmits<{
+    voted: [];
     select: [id: number];
     close: [];
 }>();
@@ -119,6 +123,12 @@ const emit = defineEmits<{
         </div>
 
         <div class="flex flex-wrap items-center gap-2 border-t pt-3">
+            <BusinessVoteButton
+                :business-id="business.id"
+                :count="business.votes_count"
+                :voted="business.has_voted"
+                @voted="emit('voted')"
+            />
             <Link
                 v-if="business.target_id"
                 :href="showTarget(business.target_id)"
@@ -127,13 +137,15 @@ const emit = defineEmits<{
                 Open target
             </Link>
             <Form
-                v-else
+                v-else-if="props.canPropose"
                 v-bind="BusinessController.investigate.form(business.id)"
                 #default="{ processing }"
             >
                 <Button type="submit" :disabled="processing">
                     <Search />
-                    {{ props.reviewer ? 'Investigate' : 'Suggest as a target' }}
+                    {{
+                        props.canAnalyze ? 'Investigate' : 'Propose as a target'
+                    }}
                 </Button>
             </Form>
             <Link

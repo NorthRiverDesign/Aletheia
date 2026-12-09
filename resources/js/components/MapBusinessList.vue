@@ -184,8 +184,16 @@ const date = (iso: string) =>
                             :aria-pressed="business.id === selectedId"
                             @click="emit('select', business.id)"
                         >
-                            <span class="block truncate font-medium">
-                                {{ business.name }}
+                            <span class="flex items-center gap-2">
+                                <span class="truncate font-medium">
+                                    {{ business.name }}
+                                </span>
+                                <span
+                                    v-if="business.votes_count"
+                                    class="shrink-0 text-xs text-muted-foreground tabular-nums"
+                                    :aria-label="`${business.votes_count} upvotes`"
+                                    >▲ {{ business.votes_count }}</span
+                                >
                             </span>
                             <span
                                 class="block truncate text-xs text-muted-foreground"

@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use Anthropic\Client;
+use App\Models\Business;
 use App\Models\Target;
 use App\Models\Vector;
 use App\Services\Analysis\ClaudeFraudAnalyzer;
@@ -97,6 +98,7 @@ class AppServiceProvider extends ServiceProvider
         Relation::morphMap([
             'vector' => Vector::class,
             'target' => Target::class,
+            'business' => Business::class,
         ]);
 
         DB::prohibitDestructiveCommands(

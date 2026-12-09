@@ -29,7 +29,9 @@ class BusinessMapController extends Controller
             ->flagged()
             ->whereBetween('latitude', [$south, $north])
             ->whereBetween('longitude', [$west, $east])
+            ->withVoteFrom($request->user())
             ->orderByDesc('flag_count')
+            ->orderByDesc('votes_count')
             ->orderBy('id')
             ->limit(self::LIMIT + 1)
             ->get();

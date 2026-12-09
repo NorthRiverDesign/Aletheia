@@ -60,8 +60,17 @@ test('the proposed tab lists suggestions awaiting review', function () {
         );
 });
 
-test('members can suggest a vector, which waits for review', function () {
-    $user = User::factory()->create();
+test('members vote on vectors but cannot suggest them', function () {
+    $member = User::factory()->create();
+
+    $this->actingAs($member)->get(route('vectors.create'))->assertForbidden();
+    $this->actingAs($member)->post(route('vectors.store'), vectorPayload())->assertForbidden();
+
+    expect(Vector::count())->toBe(0);
+});
+
+test('contributors can suggest a vector, which waits for review', function () {
+    $user = User::factory()->contributor()->create();
 
     $response = $this->actingAs($user)->post(route('vectors.store'), vectorPayload());
 
@@ -74,8 +83,8 @@ test('members can suggest a vector, which waits for review', function () {
         ->and($vector->data_sources)->toBe(['Travel reimbursement data']);
 });
 
-test('members cannot self-approve a suggestion', function () {
-    $user = User::factory()->create();
+test('contributors cannot self-approve a suggestion', function () {
+    $user = User::factory()->contributor()->create();
 
     $this->actingAs($user)->post(route('vectors.store'), vectorPayload(['status' => 'active']));
 

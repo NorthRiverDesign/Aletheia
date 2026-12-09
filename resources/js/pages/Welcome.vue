@@ -16,16 +16,16 @@ const name = usePage().props.name;
 const steps = [
     {
         icon: Crosshair,
-        title: 'Suggest vectors',
+        title: 'Upvote vectors',
         description:
-            'Describe a fraud pattern worth checking, like billing for care that was never delivered.',
+            'Back the fraud patterns worth checking first, like billing for care that was never delivered.',
         tint: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
     },
     {
         icon: MapPin,
         title: 'Point to targets',
         description:
-            'Name the agencies, programs and places where public money is spent.',
+            'Upvote the agencies, programs, places and flagged businesses that deserve a closer look.',
         tint: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
     },
     {
@@ -90,9 +90,10 @@ const steps = [
                 Bring the truth about public spending to light.
             </h1>
             <p class="mt-6 max-w-2xl text-lg text-pretty text-muted-foreground">
-                Find fraud in public spending together. Suggest the patterns
-                worth checking and the places to look, upvote what matters most,
-                and turn them into scored leads for careful human review.
+                Find fraud in public spending together. Upvote the patterns
+                worth checking and the places to look, and trusted contributors
+                and reviewers turn them into scored leads for careful human
+                review.
             </p>
             <div class="mt-10 flex flex-wrap justify-center gap-3">
                 <Button

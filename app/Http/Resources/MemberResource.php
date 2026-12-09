@@ -26,6 +26,7 @@ class MemberResource extends JsonResource
             'name' => $this->name,
             'email' => $this->email,
             'is_admin' => $this->is_admin,
+            'is_contributor' => $this->is_contributor,
             'email_verified' => $this->email_verified_at !== null,
             'banned_at' => $this->banned_at?->toIso8601String(),
             'ban_reason' => $this->ban_reason,
@@ -34,6 +35,7 @@ class MemberResource extends JsonResource
             'votes_count' => (int) $this->resource->getAttribute('votes_count'),
             'created_at' => $this->created_at?->toIso8601String(),
             'can_ban' => $request->user()?->can('ban', $this->resource) ?? false,
+            'can_manage_contributor' => $request->user()?->can('manageContributor', $this->resource) ?? false,
         ];
     }
 }

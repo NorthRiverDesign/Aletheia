@@ -11,7 +11,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { destroy as destroyDomain } from '@/routes/banned-domains';
-import { index, unban } from '@/routes/members';
+import { contributor, index, unban } from '@/routes/members';
+import { revoke as revokeContributor } from '@/routes/members/contributor';
 import type {
     BannedEmailDomain,
     Member,
@@ -75,6 +76,15 @@ function liftBan(member: Member): void {
     }
 }
 
+/** Contributors may propose vectors and targets; other members vote. */
+function setContributor(member: Member, allowed: boolean): void {
+    const route = allowed
+        ? contributor(member.id)
+        : revokeContributor(member.id);
+
+    router.visit(route, { preserveScroll: true });
+}
+
 function allowDomain(domain: BannedEmailDomain): void {
     if (
         confirm(
@@ -120,6 +130,12 @@ function allowDomain(domain: BannedEmailDomain): void {
                         <Badge v-if="member.is_admin" variant="secondary">
                             Admin
                         </Badge>
+                        <Badge
+                            v-else-if="member.is_contributor"
+                            variant="secondary"
+                        >
+                            Contributor
+                        </Badge>
                         <Badge v-if="!member.email_verified" variant="outline">
                             Unverified
                         </Badge>
@@ -140,16 +156,34 @@ function allowDomain(domain: BannedEmailDomain): void {
                         {{ banSummary(member) }}
                     </p>
                 </div>
-                <div v-if="member.can_ban" class="flex shrink-0 gap-2">
+                <div
+                    v-if="member.can_ban || member.can_manage_contributor"
+                    class="flex shrink-0 flex-wrap gap-2"
+                >
                     <Button
-                        v-if="member.banned_at"
+                        v-if="member.can_manage_contributor"
+                        variant="secondary"
+                        size="sm"
+                        @click="setContributor(member, !member.is_contributor)"
+                    >
+                        {{
+                            member.is_contributor
+                                ? 'Remove proposals'
+                                : 'Allow proposals'
+                        }}
+                    </Button>
+                    <Button
+                        v-if="member.banned_at && member.can_ban"
                         variant="outline"
                         size="sm"
                         @click="liftBan(member)"
                     >
                         <Undo2 /> Lift ban
                     </Button>
-                    <BanMemberDialog v-else :member="member" />
+                    <BanMemberDialog
+                        v-else-if="member.can_ban"
+                        :member="member"
+                    />
                 </div>
             </li>
         </ul>

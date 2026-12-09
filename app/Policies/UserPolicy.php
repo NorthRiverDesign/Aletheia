@@ -19,4 +19,13 @@ class UserPolicy
     {
         return $user->is_admin && ! $member->is_admin && $user->isNot($member);
     }
+
+    /**
+     * Grant or take back the right to propose. Admins already have it, and banned members can't
+     * get it.
+     */
+    public function manageContributor(User $user, User $member): bool
+    {
+        return $user->is_admin && ! $member->is_admin && ! $member->isBanned();
+    }
 }

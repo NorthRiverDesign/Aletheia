@@ -8,8 +8,19 @@ use App\Models\User;
 use App\Models\Vector;
 use Inertia\Testing\AssertableInertia as Assert;
 
-test('members can suggest a target, which waits for review', function () {
-    $user = User::factory()->create();
+test('members vote on targets but cannot suggest them', function () {
+    $member = User::factory()->create();
+
+    $this->actingAs($member)->get(route('targets.create'))->assertForbidden();
+    $this->actingAs($member)
+        ->post(route('targets.store'), ['name' => 'City of Springfield', 'type' => TargetType::City->value])
+        ->assertForbidden();
+
+    expect(Target::count())->toBe(0);
+});
+
+test('contributors can suggest a target, which waits for review', function () {
+    $user = User::factory()->contributor()->create();
 
     $response = $this->actingAs($user)->post(route('targets.store'), [
         'name' => 'City of Springfield',

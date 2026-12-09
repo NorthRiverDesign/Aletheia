@@ -32,7 +32,8 @@ class BusinessController extends Controller
      */
     public function show(Request $request, Business $business, BusinessConnections $connections): Response
     {
-        $business->load('target:id,name,status');
+        $business->load('target:id,name,status')->loadExists(['votes as has_voted' => fn ($query) => $query->where('user_id', $request->user()->id)]);
+        $canPropose = $request->user()->can('create', Target::class);
 
         return Inertia::render('businesses/Show', [
             'business' => [...BusinessResource::make($business)->resolve($request), 'records' => $business->records],
@@ -44,8 +45,12 @@ class BusinessController extends Controller
                 'status' => ['value' => $business->target->status->value, 'label' => $business->target->status->label()],
             ],
             'leads' => $request->user()->can('viewAny', Finding::class) ? $connections->leads($business) : null,
-            'awards' => Inertia::defer(fn (): array => $this->awards($business, $connections)),
-            'can' => ['investigate' => $request->user()->can('create', Target::class)],
+            // Members see what has already been gathered; live lookups are for those who can act on them.
+            'awards' => $canPropose ? Inertia::defer(fn (): array => $this->awards($business, $connections)) : null,
+            'can' => [
+                'investigate' => $canPropose,
+                'analyze' => $request->user()->can('create', Analysis::class),
+            ],
         ]);
     }
 
