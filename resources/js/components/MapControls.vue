@@ -20,6 +20,8 @@ const props = defineProps<{
     expanded: boolean;
     /** Reviewers get the layer, follow and timeline toggles; everyone gets fit and full screen. */
     reviewer: boolean;
+    /** What the fit button frames, when not every place. */
+    fitLabel?: string;
 }>();
 
 const emit = defineEmits<{
@@ -105,8 +107,8 @@ const idle = 'bg-background/95 text-muted-foreground hover:text-foreground';
         </template>
         <button
             type="button"
-            title="Show all places"
-            aria-label="Show all places"
+            :title="props.fitLabel ?? 'Show all places'"
+            :aria-label="props.fitLabel ?? 'Show all places'"
             :class="cn(button, idle)"
             @click="emit('fit')"
         >

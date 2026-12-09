@@ -4,6 +4,7 @@ import { Search } from '@lucide/vue';
 import { ref } from 'vue';
 import RiskScore from '@/components/RiskScore.vue';
 import { Input } from '@/components/ui/input';
+import { formatMiles } from '@/composables/useNearMe';
 import { riskColor } from '@/lib/leaflet';
 import { hasLeads, isFresh, isRunning, placeSummary } from '@/lib/mapPlaces';
 import { cn } from '@/lib/utils';
@@ -17,6 +18,8 @@ const props = defineProps<{
     /** Reviewers get a status dot per row. */
     reviewer: boolean;
     now: Date;
+    /** Miles from the member's area, by place, once they have chosen one. */
+    miles?: Map<number, number> | null;
 }>();
 
 const emit = defineEmits<{
@@ -110,6 +113,9 @@ defineExpose({ reveal });
                     >
                 </span>
                 <span class="block truncate text-sm text-muted-foreground">
+                    <template v-if="props.miles?.has(place.id)"
+                        >{{ formatMiles(props.miles.get(place.id)!) }} ·
+                    </template>
                     {{ place.type.label
                     }}{{ place.region ? ` · ${place.region}` : '' }}
                 </span>

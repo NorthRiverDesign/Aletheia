@@ -17,6 +17,7 @@ import MapControls from '@/components/MapControls.vue';
 import MapFilterCards from '@/components/MapFilterCards.vue';
 import MapLegend from '@/components/MapLegend.vue';
 import MapLiveStatus from '@/components/MapLiveStatus.vue';
+import MapNearMe from '@/components/MapNearMe.vue';
 import MapOverview from '@/components/MapOverview.vue';
 import MapPlaceDetail from '@/components/MapPlaceDetail.vue';
 import MapPlaceList from '@/components/MapPlaceList.vue';
@@ -28,6 +29,7 @@ import TargetMap from '@/components/TargetMap.vue';
 import type { MapLayers } from '@/components/TargetMap.vue';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useMapReplay } from '@/composables/useMapReplay';
+import { radii, useNearMe } from '@/composables/useNearMe';
 import { riskColor, vectorColor } from '@/lib/leaflet';
 import { hasLeads, isRunning, placeSummary, plural } from '@/lib/mapPlaces';
 import { cn, timeAgo } from '@/lib/utils';
@@ -239,6 +241,25 @@ const visible = computed(() => {
 
 const placeIds = computed(() => new Set(props.places.map((place) => place.id)));
 
+// The member's own area frames the map and narrows the list, nearest first. The map keeps every
+// pin, so panning away still shows the rest.
+const nearMe = useNearMe();
+const { origin, radius: nearRadius, status: nearStatus } = nearMe;
+const area = computed(() =>
+    origin.value
+        ? {
+              latitude: origin.value.latitude,
+              longitude: origin.value.longitude,
+              radius: nearMe.meters(),
+          }
+        : null,
+);
+const near = computed(() => nearMe.nearby(visible.value));
+const listed = computed(() => near.value?.places ?? visible.value);
+const widerRadius = computed(() =>
+    radii.find((miles) => miles > nearRadius.value),
+);
+
 const selectedId = ref<number | null>(null);
 // Live data for the details panel; the map card follows the replay.
 const selected = computed(
@@ -413,7 +434,7 @@ type Panel = 'places' | 'activity' | 'overview';
 
 const panel = ref<Panel>('places');
 const tabs = computed<{ value: Panel; label: string; count?: number }[]>(() => [
-    { value: 'places', label: 'Places', count: visible.value.length },
+    { value: 'places', label: 'Places', count: listed.value.length },
     ...(isAdmin.value
         ? [
               {
@@ -636,6 +657,15 @@ watch(
 
         <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
             <div class="min-w-0 space-y-3">
+                <MapNearMe
+                    v-model:radius="nearRadius"
+                    :origin="origin"
+                    :status="nearStatus"
+                    @locate="nearMe.locate"
+                    @zip="nearMe.findZip"
+                    @clear="nearMe.clear"
+                />
+
                 <div
                     v-if="isAdmin && lenses.length"
                     class="flex flex-wrap items-center gap-x-3 gap-y-1.5"
@@ -694,6 +724,7 @@ watch(
                             :hovered-id="hoveredId"
                             :vector-id="lens"
                             :placing="placing !== null"
+                            :area="area"
                             @select="select"
                             @hover="(id) => (hoveredId = id)"
                             @place="placeAt"
@@ -705,6 +736,7 @@ watch(
                             :timeline="timelineOpen"
                             :expanded="expanded"
                             :reviewer="isAdmin"
+                            :fit-label="area ? 'Back to your area' : undefined"
                             @layer="(key) => (layers[key] = !layers[key])"
                             @follow="follow = !follow"
                             @timeline="openTimeline"
@@ -944,18 +976,39 @@ watch(
                     :reviewer="isAdmin"
                 />
 
-                <MapPlaceList
-                    v-else
-                    ref="placeList"
-                    v-model:query="query"
-                    :places="visible"
-                    :selected-id="selectedId"
-                    :hovered-id="hoveredId"
-                    :reviewer="isAdmin"
-                    :now="now"
-                    @select="(id) => select(id, true)"
-                    @hover="(id) => (hoveredId = id)"
-                />
+                <template v-else>
+                    <MapPlaceList
+                        ref="placeList"
+                        v-model:query="query"
+                        :places="listed"
+                        :miles="near?.miles"
+                        :selected-id="selectedId"
+                        :hovered-id="hoveredId"
+                        :reviewer="isAdmin"
+                        :now="now"
+                        @select="(id) => select(id, true)"
+                        @hover="(id) => (hoveredId = id)"
+                    />
+                    <p
+                        v-if="near && !listed.length && visible.length"
+                        class="rounded-xl border border-dashed p-4 text-sm text-muted-foreground"
+                    >
+                        Nothing on the map within {{ nearRadius }} mi of
+                        {{
+                            origin?.zip
+                                ? `ZIP code ${origin.zip}`
+                                : 'your location'
+                        }}.
+                        <button
+                            v-if="widerRadius"
+                            type="button"
+                            class="font-medium text-primary hover:underline"
+                            @click="nearRadius = widerRadius"
+                        >
+                            Widen to {{ widerRadius }} mi
+                        </button>
+                    </p>
+                </template>
             </aside>
         </div>
 
