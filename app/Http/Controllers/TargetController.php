@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\ProposalStatus;
 use App\Enums\TargetType;
+use App\Enums\UsState;
 use App\Http\Controllers\Concerns\ProvidesAnalysisOptions;
 use App\Http\Requests\TargetRequest;
 use App\Http\Resources\AnalysisResource;
@@ -76,6 +77,7 @@ class TargetController extends Controller
         return Inertia::render('targets/Form', [
             'target' => null,
             'types' => TargetType::options(),
+            'states' => UsState::options(),
         ]);
     }
 
@@ -138,7 +140,7 @@ class TargetController extends Controller
                 ->map(fn (Finding $finding) => FindingResource::make($finding)->resolve($request))->all();
             $props['analyses'] = $target->analyses()->with(['vector', 'target'])->withCount('findings')->withMax('findings', 'risk_score')->latest('id')->limit(10)->get()
                 ->map(fn (Analysis $analysis) => AnalysisResource::make($analysis)->resolve($request))->all();
-            $props['vectors'] = $this->vectorOptions();
+            $props['vectors'] = $this->vectorOptions($target);
         }
 
         return Inertia::render('targets/Show', $props);
@@ -154,6 +156,7 @@ class TargetController extends Controller
         return Inertia::render('targets/Form', [
             'target' => TargetResource::make($target)->resolve($request),
             'types' => TargetType::options(),
+            'states' => UsState::options(),
         ]);
     }
 

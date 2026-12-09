@@ -23,6 +23,7 @@ class ReferenceSourceResource extends JsonResource
             'title' => $this->title,
             'url' => $this->url,
             'description' => $this->description,
+            'state' => $this->state ? ['value' => $this->state->value, 'label' => $this->state->label()] : null,
             'origin' => ['value' => $this->origin->value, 'label' => $this->origin->label()],
             'verified' => $this->verified_at !== null,
             'analysis_id' => $this->analysis_id,

@@ -18,6 +18,8 @@ export type Vector = {
     id: number;
     title: string;
     category: Option;
+    /** Set when the pattern only applies to targets in one state. */
+    state: Option | null;
     summary: string;
     description: string;
     indicators: string[];
@@ -34,6 +36,7 @@ export type Target = {
     name: string;
     type: Option;
     region: string | null;
+    state: Option | null;
     description: string | null;
     website: string | null;
     latitude: number | null;
@@ -60,6 +63,8 @@ export type MapPlace = {
     name: string;
     type: Option;
     region: string | null;
+    /** Postal code, e.g. MI. */
+    state: string | null;
     latitude: number | null;
     longitude: number | null;
     votes_count: number;
@@ -185,6 +190,8 @@ export type ReferenceSource = {
     title: string;
     url: string;
     description: string | null;
+    /** Set on catalog datasets that only apply to targets in one state. */
+    state: Option | null;
     origin: Option<'catalog' | 'member' | 'analysis'>;
     verified: boolean;
     analysis_id: number | null;
@@ -195,6 +202,8 @@ export type PickerOption = {
     id: number;
     label: string;
     votes_count: number;
+    /** Postal code of the vector's or target's state; null for national vectors. */
+    state: string | null;
 };
 
 export type ProposalAbilities = {

@@ -3,6 +3,7 @@
 use App\Enums\AnalysisStatus;
 use App\Enums\Confidence;
 use App\Enums\FindingStatus;
+use App\Enums\UsState;
 use App\Jobs\RunAnalysis;
 use App\Jobs\VerifyFinding;
 use App\Models\Analysis;
@@ -232,4 +233,34 @@ test('admins can open an analysis with its findings', function () {
             ->where('analysis.id', $analysis->id)
             ->has('findings', 1),
         );
+});
+
+test('checking every vector leaves out vectors meant for another state', function () {
+    Queue::fake();
+    $national = Vector::factory()->create();
+    $michiganOnly = Vector::factory()->create(['state' => UsState::Michigan]);
+    $admin = User::factory()->admin()->create();
+
+    $minnesota = Target::factory()->create(['state' => UsState::Minnesota]);
+    $this->actingAs($admin)->post(route('analyses.store'), ['target_id' => $minnesota->id]);
+
+    expect(Analysis::where('target_id', $minnesota->id)->pluck('vector_id')->all())->toBe([$national->id]);
+
+    $michigan = Target::factory()->create(['state' => UsState::Michigan]);
+    $this->actingAs($admin)->post(route('analyses.store'), ['target_id' => $michigan->id]);
+
+    expect(Analysis::where('target_id', $michigan->id)->pluck('vector_id')->sort()->values()->all())
+        ->toBe([$national->id, $michiganOnly->id]);
+});
+
+test('a vector for one state cannot be run against a target elsewhere', function () {
+    Queue::fake();
+    $vector = Vector::factory()->create(['state' => UsState::Michigan]);
+    $target = Target::factory()->create(['state' => UsState::Minnesota]);
+
+    $this->actingAs(User::factory()->admin()->create())
+        ->post(route('analyses.store'), ['target_id' => $target->id, 'vector_id' => $vector->id])
+        ->assertSessionHasErrors(['vector_id' => 'This vector only applies to targets in Michigan.']);
+
+    expect(Analysis::count())->toBe(0);
 });

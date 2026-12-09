@@ -2,8 +2,10 @@
 
 use App\Enums\ProposalStatus;
 use App\Enums\TargetType;
+use App\Enums\UsState;
 use App\Models\Target;
 use App\Models\User;
+use App\Models\Vector;
 use Inertia\Testing\AssertableInertia as Assert;
 
 test('members can suggest a target, which waits for review', function () {
@@ -148,3 +150,38 @@ test('target coordinates must be a complete, valid point', function (array $loca
     'longitude without latitude' => [['longitude' => -93.2], 'latitude'],
     'not a number' => [['latitude' => 'north', 'longitude' => -93.2], 'latitude'],
 ]);
+
+test('the target page only offers vectors that apply to the target', function () {
+    $national = Vector::factory()->create();
+    Vector::factory()->create(['state' => UsState::Michigan]);
+    $target = Target::factory()->create(['state' => UsState::Minnesota]);
+
+    $this->actingAs(User::factory()->admin()->create())
+        ->get(route('targets.show', $target))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('vectors', 1)
+            ->where('vectors.0.id', $national->id)
+            ->where('vectors.0.state', null),
+        );
+});
+
+test('a target\'s state can be set and cleared', function () {
+    $target = Target::factory()->create(['user_id' => null, 'state' => null]);
+    $admin = User::factory()->admin()->create();
+    $update = fn (?string $state) => $this->actingAs($admin)
+        ->put(route('targets.update', $target), ['name' => $target->name, 'type' => $target->type->value, 'state' => $state])
+        ->assertSessionHasNoErrors();
+
+    $update('MI');
+    expect($target->fresh()->state)->toBe(UsState::Michigan);
+
+    $this->actingAs($admin)
+        ->get(route('targets.edit', $target))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('target.state', ['value' => 'MI', 'label' => 'Michigan'])
+            ->has('states', count(UsState::cases())),
+        );
+
+    $update('');
+    expect($target->fresh()->state)->toBeNull();
+});

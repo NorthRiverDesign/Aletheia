@@ -2,6 +2,7 @@
 
 use App\Enums\AnalysisStatus;
 use App\Enums\FindingStatus;
+use App\Enums\UsState;
 use App\Models\Analysis;
 use App\Models\Finding;
 use App\Models\Target;
@@ -91,7 +92,7 @@ test('members see active targets that have a location, without activity', functi
 });
 
 test('reviewers see where searches are running and open leads were found', function () {
-    $target = Target::factory()->located()->create(['name' => 'City of Alpha']);
+    $target = Target::factory()->located()->create(['name' => 'City of Alpha', 'state' => UsState::Minnesota]);
     $queued = Analysis::factory()->for($target)->create(['status' => AnalysisStatus::Queued]);
     $running = Analysis::factory()->for($target)->create(['status' => AnalysisStatus::Running, 'started_at' => now()]);
     Analysis::factory()->for($target)->create(['status' => AnalysisStatus::Failed]);
@@ -114,6 +115,7 @@ test('reviewers see where searches are running and open leads were found', funct
                 ->where('name', 'City of Alpha')
                 ->where('type', ['value' => $target->type->value, 'label' => $target->type->label()])
                 ->where('region', $target->region)
+                ->where('state', 'MN')
                 ->where('latitude', 44.977753)
                 ->where('longitude', -93.265015)
                 ->where('votes_count', 0)

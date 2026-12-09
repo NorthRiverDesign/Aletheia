@@ -137,10 +137,14 @@ watch([type, sort], applyFilters);
                         />
                     </div>
                     <p
-                        v-if="target.region"
+                        v-if="target.region || target.state"
                         class="text-sm text-muted-foreground"
                     >
-                        {{ target.region }}
+                        {{
+                            [target.region, target.state?.label]
+                                .filter(Boolean)
+                                .join(' · ')
+                        }}
                     </p>
                     <p
                         v-if="target.description"

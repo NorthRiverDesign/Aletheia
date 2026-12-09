@@ -4,7 +4,7 @@ import AddReferenceSourceForm from '@/components/AddReferenceSourceForm.vue';
 import Heading from '@/components/Heading.vue';
 import ReferenceSourceList from '@/components/ReferenceSourceList.vue';
 import { index } from '@/routes/reference-sources';
-import type { ReferenceSource } from '@/types';
+import type { Option, ReferenceSource } from '@/types';
 
 defineOptions({
     layout: {
@@ -14,6 +14,7 @@ defineOptions({
 
 defineProps<{
     sources: ReferenceSource[];
+    states: Option[];
     can: { manage: boolean };
 }>();
 </script>
@@ -24,22 +25,22 @@ defineProps<{
     <div class="flex flex-1 flex-col gap-6 p-4 lg:max-w-4xl">
         <Heading
             title="Reference data"
-            description="Public datasets every analysis starts from, so the AI uses them directly instead of spending searches finding them. Datasets for a single place live on its target page."
+            description="Public datasets analyses start from, so the AI uses them directly instead of spending searches finding them. National ones go into every analysis, and state ones into analyses of targets in that state. Datasets for a single place live on its target page."
         />
 
         <section v-if="can.manage" class="space-y-3 rounded-xl border p-4">
             <Heading
                 variant="small"
-                title="Add a national dataset"
-                description="Useful for almost any target. It goes into every analysis prompt."
+                title="Add a dataset"
+                description="Useful for almost any target, or any target in one state."
             />
-            <AddReferenceSourceForm />
+            <AddReferenceSourceForm :states="states" />
         </section>
 
         <ReferenceSourceList
             :sources="sources"
             :can-manage="can.manage"
-            empty="No national datasets yet."
+            empty="No datasets yet."
         />
     </div>
 </template>

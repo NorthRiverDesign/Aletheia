@@ -1,10 +1,13 @@
 <?php
 
 use App\Enums\ProposalStatus;
+use App\Enums\UsState;
 use App\Enums\VectorCategory;
 use App\Http\Requests\VectorRequest;
+use App\Models\Target;
 use App\Models\User;
 use App\Models\Vector;
+use Database\Seeders\MichiganCatalogSeeder;
 use Database\Seeders\VectorCatalogSeeder;
 use Illuminate\Support\Facades\Validator;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -167,8 +170,8 @@ test('catalog vectors pass the vector form validation', function (array $vector)
 
     expect($validator->errors()->all())->toBe([]);
 })->with(fn () => array_combine(
-    array_column(VectorCatalogSeeder::vectors(), 'title'),
-    array_map(fn (array $vector) => [$vector], VectorCatalogSeeder::vectors()),
+    array_column([...VectorCatalogSeeder::vectors(), ...MichiganCatalogSeeder::vectors()], 'title'),
+    array_map(fn (array $vector) => [$vector], [...VectorCatalogSeeder::vectors(), ...MichiganCatalogSeeder::vectors()]),
 ));
 
 test('every category except other has a catalog vector', function () {
@@ -199,3 +202,17 @@ test('the catalog covers fraud that federal whistleblower programs reward', func
     'SEC: municipal securities' => 'Misleading disclosures to municipal bond investors',
     'SEC and CFTC: public investments' => 'Pay-to-play and hidden fees in public pension investing',
 ]);
+
+test('a vector for one state is only offered targets in that state', function () {
+    $vector = Vector::factory()->create(['state' => UsState::Michigan]);
+    $michigan = Target::factory()->create(['state' => UsState::Michigan]);
+    Target::factory()->create(['state' => UsState::Minnesota]);
+
+    $this->actingAs(User::factory()->admin()->create())
+        ->get(route('vectors.show', $vector))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('vector.state', ['value' => 'MI', 'label' => 'Michigan'])
+            ->has('targets', 1)
+            ->where('targets.0.id', $michigan->id),
+        );
+});

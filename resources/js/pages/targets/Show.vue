@@ -73,6 +73,9 @@ function remove(): void {
             <div class="min-w-0 flex-1 space-y-2">
                 <div class="flex flex-wrap items-center gap-2">
                     <Badge variant="secondary">{{ target.type.label }}</Badge>
+                    <Badge v-if="target.state" variant="outline">{{
+                        target.state.label
+                    }}</Badge>
                     <StatusBadge :status="target.status" />
                 </div>
                 <h1 class="text-2xl font-semibold tracking-tight">
@@ -169,7 +172,11 @@ function remove(): void {
                     title="Cross-check vectors"
                     description="Queue an AI analysis of this target against one vector, or every active vector."
                 />
-                <RunAnalysisForm :target-id="target.id" :vectors="vectors" />
+                <RunAnalysisForm
+                    :target-id="target.id"
+                    :target-state="target.state?.value"
+                    :vectors="vectors"
+                />
             </section>
 
             <section class="space-y-3">

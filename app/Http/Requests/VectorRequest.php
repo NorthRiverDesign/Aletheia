@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\UsState;
 use App\Enums\VectorCategory;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -19,6 +20,7 @@ class VectorRequest extends FormRequest
         return [
             'title' => ['required', 'string', 'max:255'],
             'category' => ['required', Rule::enum(VectorCategory::class)],
+            'state' => ['nullable', Rule::enum(UsState::class)],
             'summary' => ['required', 'string', 'max:500'],
             'description' => ['required', 'string', 'max:10000'],
             'indicators' => ['required', 'array', 'min:1', 'max:25'],

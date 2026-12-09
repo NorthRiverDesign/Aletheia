@@ -3,6 +3,7 @@
 namespace App\Services\Analysis;
 
 use App\Enums\ReferenceOrigin;
+use App\Enums\UsState;
 use App\Models\Analysis;
 use App\Models\ReferenceSource;
 use App\Models\Target;
@@ -30,7 +31,7 @@ class ReferenceLibrary
      */
     public function for(Target $target): References
     {
-        return new References($this->global(), $this->forTarget($target));
+        return new References($this->global(), $this->forTarget($target), $this->forState($target->state));
     }
 
     /**
@@ -42,6 +43,26 @@ class ReferenceLibrary
     {
         return $this->cached($this->key(null), fn () => ReferenceSource::query()
             ->whereNull('target_id')
+            ->whereNull('state')
+            ->orderBy('title')
+            ->get());
+    }
+
+    /**
+     * Datasets useful for any target in one state. They go into the target's own prompt, so the
+     * shared system prompt stays the same for every target and keeps its cache.
+     *
+     * @return list<ReferenceLink>
+     */
+    public function forState(?UsState $state): array
+    {
+        if ($state === null) {
+            return [];
+        }
+
+        return $this->cached($this->stateKey($state), fn () => ReferenceSource::query()
+            ->whereNull('target_id')
+            ->where('state', $state)
             ->orderBy('title')
             ->get());
     }
@@ -112,11 +133,15 @@ class ReferenceLibrary
     }
 
     /**
-     * Forget the cached list a change affects.
+     * Forget the cached lists a change affects.
      */
-    public function forget(?int $targetId): void
+    public function forget(?int $targetId, ?UsState $state = null): void
     {
         $this->cache->forget($this->key($targetId));
+
+        if ($state !== null) {
+            $this->cache->forget($this->stateKey($state));
+        }
     }
 
     /**
@@ -162,5 +187,10 @@ class ReferenceLibrary
     private function key(?int $targetId): string
     {
         return 'reference-sources:'.($targetId ?? 'global');
+    }
+
+    private function stateKey(UsState $state): string
+    {
+        return 'reference-sources:state:'.$state->value;
     }
 }

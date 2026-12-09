@@ -136,6 +136,7 @@ class MapController extends Controller
             'name' => $target->name,
             'type' => ['value' => $target->type->value, 'label' => $target->type->label()],
             'region' => $target->region,
+            'state' => $target->state?->value,
             'latitude' => $target->latitude,
             'longitude' => $target->longitude,
             // Upvotes are public, so members' pins show what the community most wants searched.

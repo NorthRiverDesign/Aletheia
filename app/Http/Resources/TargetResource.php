@@ -23,6 +23,7 @@ class TargetResource extends JsonResource
             'name' => $this->name,
             'type' => ['value' => $this->type->value, 'label' => $this->type->label()],
             'region' => $this->region,
+            'state' => $this->state ? ['value' => $this->state->value, 'label' => $this->state->label()] : null,
             'description' => $this->description,
             'website' => $this->website,
             'latitude' => $this->latitude,

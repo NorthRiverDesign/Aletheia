@@ -70,6 +70,9 @@ function remove(): void {
                     <Badge variant="secondary">{{
                         vector.category.label
                     }}</Badge>
+                    <Badge v-if="vector.state" variant="outline">
+                        {{ vector.state.label }} only
+                    </Badge>
                     <StatusBadge :status="vector.status" />
                 </div>
                 <h1 class="text-2xl font-semibold tracking-tight">
@@ -145,7 +148,18 @@ function remove(): void {
                     title="Cross-check against a target"
                     description="Queue an AI analysis of this vector against one of the active targets."
                 />
-                <RunAnalysisForm :vector-id="vector.id" :targets="targets" />
+                <RunAnalysisForm
+                    v-if="targets.length"
+                    :vector-id="vector.id"
+                    :targets="targets"
+                />
+                <p v-else class="text-sm text-muted-foreground">
+                    {{
+                        vector.state
+                            ? `No active targets are in ${vector.state.label} yet. Set a target's state to ${vector.state.label} to run this vector against it.`
+                            : 'No active targets yet.'
+                    }}
+                </p>
             </section>
 
             <section class="space-y-3">

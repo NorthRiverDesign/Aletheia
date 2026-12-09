@@ -42,6 +42,9 @@ function remove(source: ReferenceSource): void {
                         {{ source.title }}
                         <ExternalLink class="size-3 shrink-0" />
                     </a>
+                    <Badge v-if="source.state" variant="secondary">
+                        {{ source.state.label }}
+                    </Badge>
                     <Badge v-if="!source.verified" variant="outline">
                         Unverified
                     </Badge>

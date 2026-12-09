@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\TargetType;
+use App\Enums\UsState;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -20,6 +21,7 @@ class TargetRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'type' => ['required', Rule::enum(TargetType::class)],
             'region' => ['nullable', 'string', 'max:120'],
+            'state' => ['nullable', Rule::enum(UsState::class)],
             'description' => ['nullable', 'string', 'max:5000'],
             'website' => ['nullable', 'url:http,https', 'max:255'],
             'latitude' => ['nullable', 'required_with:longitude', 'numeric', 'between:-90,90'],

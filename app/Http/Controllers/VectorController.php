@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ProposalStatus;
+use App\Enums\UsState;
 use App\Enums\VectorCategory;
 use App\Http\Controllers\Concerns\ProvidesAnalysisOptions;
 use App\Http\Requests\VectorRequest;
@@ -74,6 +75,7 @@ class VectorController extends Controller
         return Inertia::render('vectors/Form', [
             'vector' => null,
             'categories' => VectorCategory::options(),
+            'states' => UsState::options(),
         ]);
     }
 
@@ -126,7 +128,7 @@ class VectorController extends Controller
                 ->map(fn (Finding $finding) => FindingResource::make($finding)->resolve($request))->all();
             $props['analyses'] = $vector->analyses()->with(['vector', 'target'])->withCount('findings')->withMax('findings', 'risk_score')->latest('id')->limit(10)->get()
                 ->map(fn (Analysis $analysis) => AnalysisResource::make($analysis)->resolve($request))->all();
-            $props['targets'] = $this->targetOptions();
+            $props['targets'] = $this->targetOptions($vector);
         }
 
         return Inertia::render('vectors/Show', $props);
@@ -142,6 +144,7 @@ class VectorController extends Controller
         return Inertia::render('vectors/Form', [
             'vector' => VectorResource::make($vector)->resolve($request),
             'categories' => VectorCategory::options(),
+            'states' => UsState::options(),
         ]);
     }
 

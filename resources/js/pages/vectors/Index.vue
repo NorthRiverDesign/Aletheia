@@ -135,6 +135,9 @@ watch([category, sort], applyFilters);
                         <Badge variant="secondary">{{
                             vector.category.label
                         }}</Badge>
+                        <Badge v-if="vector.state" variant="outline">{{
+                            vector.state.label
+                        }}</Badge>
                         <StatusBadge
                             v-if="vector.status.value !== 'active'"
                             :status="vector.status"

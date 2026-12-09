@@ -58,7 +58,7 @@ class AnalysisController extends Controller
 
         $vectors = $request->filled('vector_id')
             ? Vector::whereKey($request->integer('vector_id'))->get()
-            : Vector::where('status', ProposalStatus::Active)->orderByDesc('votes_count')->get();
+            : Vector::where('status', ProposalStatus::Active)->applicableTo($target)->orderByDesc('votes_count')->get();
 
         // Skip pairings already running or analyzed within the cooldown, so the same lookups aren't paid for twice.
         $blocking = Analysis::query()
