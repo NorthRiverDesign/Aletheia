@@ -10,7 +10,7 @@ import {
     useOnline,
     useScrollLock,
 } from '@vueuse/core';
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
 import MapActivityFeed from '@/components/MapActivityFeed.vue';
 import MapControls from '@/components/MapControls.vue';
@@ -462,8 +462,16 @@ let timelineLoadedAt = 0;
 
 const online = useOnline();
 const failures = ref(0);
+/** A deploy changed the app since this page loaded, so refreshes can no longer update it. */
+const outdated = ref(false);
 const connection = computed(() =>
-    !online.value ? 'offline' : failures.value > 0 ? 'retrying' : 'live',
+    outdated.value
+        ? 'outdated'
+        : !online.value
+          ? 'offline'
+          : failures.value > 0
+            ? 'retrying'
+            : 'live',
 );
 
 // When the last refresh started, so a slow one isn't stacked on; cleared when it ends.
@@ -471,6 +479,7 @@ let pollingSince = 0;
 
 function refresh() {
     if (
+        outdated.value ||
         visibility.value === 'hidden' ||
         !online.value ||
         (pollingSince && Date.now() - pollingSince < 20000)
@@ -529,10 +538,36 @@ watch(isAdmin, (admin) => (admin ? poll.resume() : poll.pause()), {
 });
 
 watch(visibility, (state, before) => {
-    if (isAdmin.value && state === 'visible' && before === 'hidden') {
+    // Pick up a new version while nobody is looking, so the map is live again on their return.
+    if (outdated.value && state === 'hidden') {
+        reloadPage();
+    } else if (isAdmin.value && state === 'visible' && before === 'hidden') {
         refresh();
     }
 });
+
+function reloadPage() {
+    window.location.reload();
+}
+
+// After a deploy a refresh comes back as a version change, which Inertia only reloads for visits
+// the member starts, never for background ones, so the map would stay frozen while looking live.
+// Stop refreshing, then reload straight away if they are following live, or else when they leave
+// the tab or press Reload.
+onUnmounted(
+    router.on('location', (event) => {
+        if (!event.detail.versionChange) {
+            return;
+        }
+
+        outdated.value = true;
+        poll.pause();
+
+        if (follow.value) {
+            reloadPage();
+        }
+    }),
+);
 
 watch(online, (now, before) => {
     if (isAdmin.value && now && !before) {
@@ -650,6 +685,7 @@ watch(
                 :now="now"
                 :busy="inProgress"
                 @retry="refresh"
+                @reload="reloadPage"
             />
         </div>
 
@@ -783,6 +819,15 @@ watch(
                                 })
                             }}
                         </p>
+
+                        <button
+                            v-else-if="expanded && connection === 'outdated'"
+                            type="button"
+                            class="absolute inset-x-0 top-4 z-10 mx-auto w-fit rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow hover:bg-primary/90"
+                            @click="reloadPage"
+                        >
+                            Aletheia was updated · Reload to keep the map live
+                        </button>
 
                         <p
                             v-else-if="
