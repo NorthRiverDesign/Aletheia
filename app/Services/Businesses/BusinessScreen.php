@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Services\Businesses;
 
+use App\Enums\BusinessOrigin;
 use App\Enums\UsState;
 use App\Models\Business;
 use App\Models\ScreenedArea;
 use App\Models\Vote;
 use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -27,33 +30,42 @@ class BusinessScreen
 
     private CensusGeocoder $geocoder;
 
-    private CountyOutline $outline;
+    private CountyLookup $counties;
 
-    public function __construct(PppLoanSource $loans, UsaSpendingSource $awards, CensusGeocoder $geocoder, CountyOutline $outline)
+    public function __construct(PppLoanSource $loans, UsaSpendingSource $awards, CensusGeocoder $geocoder, CountyLookup $counties)
     {
         $this->loans = $loans;
         $this->awards = $awards;
         $this->geocoder = $geocoder;
-        $this->outline = $outline;
+        $this->counties = $counties;
     }
 
     /**
      * @param  array{name: string, state: string, state_fips: string, county_fips: string, ppp_county: string}  $area
      * @param  list<string>  $files  Local PPP files to read instead of downloading SBA's.
+     * @param  (Closure(string $stage, int|null $percent): void)|null  $progress  Told what the run is doing, now and then.
      * @return array{checked: int, flagged: int, placed: int, unplaced: int, removed: int, kept: int, borrowers_elsewhere: int}
      */
-    public function run(array $area, array $files = []): array
+    public function run(array $area, array $files = [], ?Closure $progress = null): array
     {
         $now = CarbonImmutable::now();
         $candidates = [];
         $borrowersElsewhere = 0;
+        $progress ??= function (string $stage, ?int $percent): void {};
+        $sources = $files ?: PppFiles::forState($area['state'], config()->array('businesses.ppp.files'));
+        $reading = fn (int $file, int $read, ?int $length) => $progress(
+            'Reading PPP loans'.(count($sources) > 1 ? ', file '.($file + 1).' of '.count($sources) : ''),
+            $length ? (int) min(99, floor(($file + $read / $length) / count($sources) * 100)) : null,
+        );
 
-        foreach ($this->loans->loans($area, $files ?: config('businesses.ppp.files'), config('businesses.ppp.individual_types')) as $row) {
+        foreach ($this->loans->loans($area, $sources, config('businesses.ppp.individual_types'), $reading) as $row) {
             $borrowersElsewhere += $row['borrower_state'] !== $area['state'] ? 1 : 0;
             [$key, $candidate] = $this->find($candidates, $row['name'], $row['address'], $row['city'], $row['zip5']);
             $candidate['ppp'][] = $row['loan'];
             $candidates[$key] = $candidate;
         }
+
+        $progress('Looking up federal awards', null);
 
         foreach ($this->awards->recipients($area, $now, config()->integer('businesses.usaspending.years'), config('businesses.usaspending.url')) as $row) {
             [$key, $candidate] = $this->find($candidates, $row['name'], $row['address'], $row['city'], $row['zip5']);
@@ -62,8 +74,11 @@ class BusinessScreen
         }
 
         $flagged = ScreeningRules::screen($candidates);
+        $progress('Placing flagged businesses on the map', null);
         $points = $this->points($area, array_intersect_key($candidates, $flagged));
-        $bounds = $this->outline->bounds($area['state_fips'], $area['county_fips'], config('businesses.county_outline_url'));
+        $bounds = $this->counties->bounds($area['state_fips'], $area['county_fips'], config('businesses.county_outline_url'));
+
+        $progress('Saving', null);
 
         [$removed, $kept] = DB::transaction(function () use ($area, $candidates, $flagged, $points, $bounds, $now): array {
             $saved = [];
@@ -139,14 +154,16 @@ class BusinessScreen
      */
     private function points(array $area, array $flagged): array
     {
-        $known = Business::query()
-            ->where('state', $area['state'])
-            ->whereNotNull('latitude')
-            ->get(['name_key', 'address_key', 'latitude', 'longitude'])
-            ->mapWithKeys(fn (Business $business): array => [
-                $business->name_key.'@'.$business->address_key => ['latitude' => (float) $business->latitude, 'longitude' => (float) $business->longitude],
-            ])
-            ->all();
+        // Only the flagged candidates' points are kept, read in chunks rather than the whole state at once.
+        $known = [];
+
+        foreach (Business::query()->where('state', $area['state'])->whereNotNull('latitude')->select(['id', 'name_key', 'address_key', 'latitude', 'longitude'])->lazyById(1000) as $business) {
+            $key = $business->name_key.'@'.$business->address_key;
+
+            if (isset($flagged[$key])) {
+                $known[$key] = ['latitude' => (float) $business->latitude, 'longitude' => (float) $business->longitude];
+            }
+        }
 
         $points = array_map(fn (): ?array => null, $flagged);
         $lookups = [];
@@ -172,8 +189,9 @@ class BusinessScreen
     }
 
     /**
-     * Drop the area's businesses that no longer match. One that became a target keeps its record
-     * for the investigation, with its flags cleared so it leaves the map.
+     * Drop the area's screened businesses that no longer match. One that became a target or was
+     * researched keeps its record for the investigation, with its flags cleared so it leaves the
+     * map. Businesses members added or research found are never screened away.
      *
      * @param  array{name: string, state: string, county_fips: string}  $area
      * @param  list<int>  $saved
@@ -183,14 +201,16 @@ class BusinessScreen
     private function clearStale(array $area, array $saved, array $bounds, int $checked, int $flagged, CarbonImmutable $now): array
     {
         $stale = Business::query()
+            ->where('origin', BusinessOrigin::Screening)
             ->where('state', $area['state'])
             ->where('county_fips', $area['county_fips'])
             ->whereNotIn('id', $saved);
+        $investigated = fn (Builder $query) => $query->whereNotNull('target_id')->orWhereHas('deepDives');
 
-        $kept = (clone $stale)->whereNotNull('target_id')->update(['flags' => '[]', 'flag_count' => 0]);
+        $kept = (clone $stale)->where($investigated)->update(['flags' => '[]', 'rules' => '[]', 'flag_count' => 0]);
 
         // Votes have no foreign key to cascade through, so they go with the business.
-        $dropped = (clone $stale)->whereNull('target_id')->pluck('id');
+        $dropped = (clone $stale)->whereNot($investigated)->pluck('id');
         Vote::query()->where('votable_type', (new Business)->getMorphClass())->whereIn('votable_id', $dropped)->delete();
         $removed = Business::query()->whereKey($dropped)->delete();
 

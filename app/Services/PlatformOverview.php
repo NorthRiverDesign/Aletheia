@@ -84,7 +84,7 @@ class PlatformOverview
                 ->map(fn (Target $target) => TargetResource::make($target)->resolve($request))
                 ->all(),
             'wantedBusinesses' => Business::query()
-                ->flagged()
+                ->onMap()
                 ->whereNull('target_id')
                 ->where('votes_count', '>', 0)
                 ->withVoteFrom($user)

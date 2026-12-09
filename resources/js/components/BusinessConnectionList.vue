@@ -48,8 +48,8 @@ defineProps<{
     <section class="space-y-4">
         <Heading
             variant="small"
-            title="Connections"
-            description="Looked up from other flagged businesses, the leads already found, and live public records."
+            title="Matches in records and leads"
+            description="Other businesses at the same address or with the same name, the leads already found, and live public records."
         />
 
         <div class="space-y-1">

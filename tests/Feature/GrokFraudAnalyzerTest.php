@@ -1,6 +1,8 @@
 <?php
 
+use App\Enums\BusinessOrigin;
 use App\Enums\Verdict;
+use App\Models\Business;
 use App\Models\Finding;
 use App\Models\Target;
 use App\Models\Vector;
@@ -214,5 +216,37 @@ test('it fact-checks a finding through the Responses API', function () {
             && $body['tools'][1] === ['type' => 'web_search']
             && str_contains($body['instructions'], 'independent fact-checker')
             && str_contains($body['input'][0]['content'], 'Lead to fact-check: Duplicate invoices paid to Acme');
+    });
+});
+
+test('it researches a business through the Responses API', function () {
+    Http::preventStrayRequests();
+    Http::fake(['api.x.ai/*' => Http::response(grokResponse([
+        ['type' => 'function_call', 'call_id' => 'call_1', 'name' => 'record_deep_dive', 'arguments' => json_encode([
+            'summary' => 'A broker.',
+            'risk_score' => 30,
+            'people' => [['name' => 'Jane Roe', 'role' => 'Registered agent', 'detail' => 'LARA filing', 'source_url' => 'https://cofs.lara.state.mi.us/x']],
+            'organizations' => [],
+            'addresses' => [],
+            'concerns' => [],
+        ])],
+    ]))]);
+
+    $business = Business::factory()->create(['name' => 'NORTHSIDE LOGISTICS', 'origin' => BusinessOrigin::Member, 'notes' => 'Tip from a reader.']);
+
+    $result = grokAnalyzer()->research($business, [], ['NEIGHBOR LLC'], References::none());
+
+    expect($result->links)->toHaveCount(1)
+        ->and($result->riskScore)->toBe(30)
+        ->and($result->usage['cost_usd'])->toBe(0.0025);
+
+    Http::assertSent(function ($request) {
+        $body = $request->data();
+
+        return $body['tools'][0]['name'] === 'record_deep_dive'
+            && $body['prompt_cache_key'] === 'aletheia-deep-dive'
+            && str_contains($body['input'][0]['content'], '# Business: NORTHSIDE LOGISTICS')
+            && str_contains($body['input'][0]['content'], 'Added by a member. Tip from a reader.')
+            && str_contains($body['input'][0]['content'], 'NEIGHBOR LLC');
     });
 });

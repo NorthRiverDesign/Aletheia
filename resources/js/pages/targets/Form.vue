@@ -60,7 +60,7 @@ const urlPlaceholder = 'https://';
                     name="name"
                     :default-value="target?.name"
                     required
-                    placeholder="e.g. City of Minneapolis"
+                    placeholder="e.g. City of Detroit"
                 />
                 <InputError :message="errors.name" />
             </div>
@@ -91,7 +91,7 @@ const urlPlaceholder = 'https://';
                     id="region"
                     name="region"
                     :default-value="target?.region ?? ''"
-                    placeholder="e.g. Hennepin County"
+                    placeholder="e.g. Wayne County"
                 />
                 <InputError :message="errors.region" />
             </div>

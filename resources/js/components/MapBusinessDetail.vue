@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Form, Link } from '@inertiajs/vue3';
-import { Search, X } from '@lucide/vue';
+import { Search, Sparkles, X } from '@lucide/vue';
 import BusinessController from '@/actions/App/Http/Controllers/BusinessController';
+import DeepDiveController from '@/actions/App/Http/Controllers/DeepDiveController';
 import BusinessVoteButton from '@/components/BusinessVoteButton.vue';
 import { Button } from '@/components/ui/button';
 import { dollars, flagColor, ruleDetail } from '@/lib/businesses';
@@ -16,7 +17,7 @@ const props = defineProps<{
     rules: ScreeningRuleDetail[];
     /** Contributors and admins can make the business a target; members vote. */
     canPropose: boolean;
-    /** Admins' investigations also start analyses. */
+    /** Admins' investigations also start analyses, and admins start deep dives. */
     canAnalyze: boolean;
 }>();
 
@@ -55,7 +56,11 @@ const emit = defineEmits<{
             </button>
         </header>
 
-        <ul class="space-y-3">
+        <p v-if="!business.flags.length" class="text-sm text-muted-foreground">
+            {{ business.origin.label }}. Not flagged by screening.
+        </p>
+
+        <ul v-else class="space-y-3">
             <li
                 v-for="flag in business.flags"
                 :key="flag.rule"
@@ -132,27 +137,37 @@ const emit = defineEmits<{
             <Link
                 v-if="business.target_id"
                 :href="showTarget(business.target_id)"
-                class="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                class="text-sm font-medium text-primary hover:underline"
             >
                 Open target
             </Link>
             <Form
-                v-else-if="props.canPropose"
-                v-bind="BusinessController.investigate.form(business.id)"
+                v-if="props.canAnalyze"
+                v-bind="DeepDiveController.store.form(business.id)"
                 #default="{ processing }"
             >
                 <Button type="submit" :disabled="processing">
-                    <Search />
-                    {{
-                        props.canAnalyze ? 'Investigate' : 'Propose as a target'
-                    }}
+                    <Sparkles /> Deep dive
+                </Button>
+            </Form>
+            <Form
+                v-else-if="props.canPropose && !business.target_id"
+                v-bind="BusinessController.investigate.form(business.id)"
+                #default="{ processing }"
+            >
+                <Button
+                    type="submit"
+                    variant="secondary"
+                    :disabled="processing"
+                >
+                    <Search /> Propose as a target
                 </Button>
             </Form>
             <Link
                 :href="showBusiness(business.id)"
                 class="text-sm font-medium text-primary hover:underline"
             >
-                Full profile and connections
+                Profile and connections
             </Link>
         </div>
     </section>

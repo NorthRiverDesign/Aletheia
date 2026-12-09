@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { usePage } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { createMap, L } from '@/lib/leaflet';
+import { createMap, L, latLngBounds } from '@/lib/leaflet';
 
 const props = defineProps<{
     latitude: number | null;
@@ -64,6 +65,12 @@ onMounted(() => {
         container.value!,
         point.value ? { center: point.value, zoom: 11 } : {},
     );
+
+    // Without a point yet, start on the home region rather than the whole country.
+    if (!point.value) {
+        map.fitBounds(latLngBounds(usePage().props.home.bounds));
+    }
+
     map.on('click', (event: L.LeafletMouseEvent) => {
         const { lat, lng } = event.latlng.wrap();
         latitude.value = lat.toFixed(6);

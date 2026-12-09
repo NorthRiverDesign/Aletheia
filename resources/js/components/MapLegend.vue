@@ -42,6 +42,12 @@ const pins = [
             />
             Flagged business: a pattern to check, not a finding
         </li>
+        <li class="flex items-center gap-1.5">
+            <span
+                class="size-3 rounded-full border border-white bg-teal-600 shadow-sm"
+            />
+            Tracked business, added by a member or found by research
+        </li>
     </ul>
     <ul
         v-else
@@ -90,6 +96,12 @@ const pins = [
                 class="size-3 rounded-full border border-white bg-violet-500 shadow-sm"
             />
             Flagged business: a pattern to check, not a finding
+        </li>
+        <li class="flex items-center gap-1.5">
+            <span
+                class="size-3 rounded-full border border-white bg-teal-600 shadow-sm"
+            />
+            Tracked business, added by a member or found by research
         </li>
         <li class="flex items-center gap-1.5">
             <span class="h-1 w-4 rounded-full bg-purple-500" />

@@ -28,26 +28,28 @@ class DatabaseSeeder extends Seeder
 
         $this->call([VectorCatalogSeeder::class, ReferenceCatalogSeeder::class, MichiganCatalogSeeder::class]);
 
+        // Sample targets in Metro Detroit, the default home region.
         $targets = [
-            ['name' => 'Minnesota Child Care Assistance Program', 'type' => TargetType::Program, 'region' => 'Minnesota', 'state' => UsState::Minnesota, 'website' => 'https://mn.gov/dcyf/', 'latitude' => 44.955097, 'longitude' => -93.102211],
-            ['name' => 'City of Minneapolis', 'type' => TargetType::City, 'region' => 'Minnesota', 'state' => UsState::Minnesota, 'website' => 'https://www.minneapolismn.gov/', 'latitude' => 44.977753, 'longitude' => -93.265015],
-            ['name' => 'Los Angeles County', 'type' => TargetType::County, 'region' => 'California', 'state' => UsState::California, 'website' => 'https://lacounty.gov/', 'latitude' => 34.052235, 'longitude' => -118.243683],
+            ['name' => 'City of Detroit', 'type' => TargetType::City, 'region' => 'Wayne County', 'website' => 'https://detroitmi.gov/', 'latitude' => 42.329762, 'longitude' => -83.044010],
+            ['name' => 'Wayne County', 'type' => TargetType::County, 'region' => 'Wayne County', 'website' => 'https://www.waynecountymi.gov/', 'latitude' => 42.329700, 'longitude' => -83.045800],
+            ['name' => 'Oakland County', 'type' => TargetType::County, 'region' => 'Oakland County', 'website' => 'https://www.oakgov.com/', 'latitude' => 42.659400, 'longitude' => -83.336000],
+            ['name' => 'Macomb County', 'type' => TargetType::County, 'region' => 'Macomb County', 'website' => 'https://www.macombgov.org/', 'latitude' => 42.597000, 'longitude' => -82.878000],
         ];
 
         foreach ($targets as $target) {
-            Target::factory()->create([...$target, 'user_id' => null, 'description' => null, 'status' => ProposalStatus::Active]);
+            Target::factory()->create([...$target, 'state' => UsState::Michigan, 'user_id' => null, 'description' => null, 'status' => ProposalStatus::Active]);
         }
 
         Target::factory()->proposed()->create([
             'user_id' => null,
-            'name' => 'Cook County',
-            'type' => TargetType::County,
-            'region' => 'Illinois',
-            'state' => UsState::Illinois,
-            'website' => 'https://www.cookcountyil.gov/',
-            'latitude' => 41.883718,
-            'longitude' => -87.632382,
-            'description' => 'Large county budget with many sole-source contracts.',
+            'name' => 'Detroit Public Schools Community District',
+            'type' => TargetType::Agency,
+            'region' => 'Wayne County',
+            'state' => UsState::Michigan,
+            'website' => 'https://www.detroitk12.org/',
+            'latitude' => 42.358600,
+            'longitude' => -83.069100,
+            'description' => 'Large district budget with many vendor contracts.',
         ]);
     }
 }

@@ -10,8 +10,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * A flagged business as the map and its profile show it: where it is, which patterns it matched
- * and the numbers behind them, and what it received.
+ * A business as the map, the list and its profile show it: where it is, how it came to Aletheia,
+ * which patterns it matched and the numbers behind them, and what it received.
  *
  * @mixin Business
  */
@@ -27,6 +27,7 @@ class BusinessResource extends JsonResource
         return [
             'id' => $this->id,
             'name' => $this->name,
+            'origin' => ['value' => $this->origin->value, 'label' => $this->origin->label()],
             'address' => $this->address,
             'city' => $this->city,
             'state' => $this->state->value,
@@ -44,7 +45,11 @@ class BusinessResource extends JsonResource
             'votes_count' => $this->votes_count,
             'has_voted' => (bool) $this->resource->getAttribute('has_voted'),
             'target_id' => $this->target_id,
-            'screened_at' => $this->screened_at->toIso8601String(),
+            'screened_at' => $this->screened_at?->toIso8601String(),
+            'deep_dive' => $this->whenLoaded('latestDeepDive', fn (): ?array => $this->latestDeepDive === null ? null : [
+                'status' => $this->latestDeepDive->status->value,
+                'risk_score' => $this->latestDeepDive->risk_score,
+            ]),
         ];
     }
 }

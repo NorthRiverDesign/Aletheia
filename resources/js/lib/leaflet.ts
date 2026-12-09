@@ -1,7 +1,15 @@
 import 'leaflet/dist/leaflet.css';
 import * as L from 'leaflet';
+import type { MapBounds } from '@/types';
 
 export { L };
+
+export function latLngBounds(bounds: MapBounds) {
+    return L.latLngBounds(
+        [bounds.south, bounds.west],
+        [bounds.north, bounds.east],
+    );
+}
 
 /** The contiguous United States, framed when there is nothing else to show. */
 export const defaultCenter: L.LatLngTuple = [39.8, -98.6];

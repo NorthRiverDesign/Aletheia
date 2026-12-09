@@ -48,7 +48,7 @@ defineExpose({ reveal });
 </script>
 
 <template>
-    <div class="relative">
+    <div class="relative shrink-0">
         <Search
             class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
         />
@@ -64,7 +64,7 @@ defineExpose({ reveal });
     <ul
         v-if="props.places.length"
         ref="list"
-        class="divide-y overflow-y-auto rounded-xl border lg:max-h-[50vh]"
+        class="divide-y overflow-y-auto rounded-xl border lg:min-h-0"
     >
         <li
             v-for="place in props.places"

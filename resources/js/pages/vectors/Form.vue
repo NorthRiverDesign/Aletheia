@@ -15,7 +15,7 @@ import type { Option, Vector } from '@/types';
 
 defineOptions({
     layout: {
-        breadcrumbs: [{ title: 'Vectors', href: index() }],
+        breadcrumbs: [{ title: 'Fraud vectors', href: index() }],
     },
 });
 

@@ -6,18 +6,21 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\MapAreaRequest;
 use App\Http\Resources\BusinessResource;
+use App\Http\Resources\ScreeningRunResource;
 use App\Models\Business;
 use App\Models\ScreenedArea;
+use App\Models\ScreeningRun;
 use Illuminate\Http\JsonResponse;
 
 class BusinessMapController extends Controller
 {
-    /** Pins sent for one view. Only flagged businesses are stored, so this is rarely reached. */
+    /** Pins sent for one view. Only businesses worth a look are stored, so this is rarely reached. */
     private const LIMIT = 1000;
 
     /**
-     * Flagged businesses in view, most flags first, and whether the view has been screened at all,
-     * so "nothing flagged here" isn't mistaken for "never checked".
+     * Flagged businesses in view, plus ones members added or research found, most flags first, and
+     * whether the view has been screened at all, so "nothing flagged here" isn't mistaken for
+     * "never checked".
      */
     public function __invoke(MapAreaRequest $request): JsonResponse
     {
@@ -26,7 +29,7 @@ class BusinessMapController extends Controller
         ]);
 
         $businesses = Business::query()
-            ->flagged()
+            ->onMap()
             ->whereBetween('latitude', [$south, $north])
             ->whereBetween('longitude', [$west, $east])
             ->withVoteFrom($request->user())
@@ -49,6 +52,8 @@ class BusinessMapController extends Controller
                 'flagged' => $area->flagged,
                 'screened_at' => $area->screened_at->toIso8601String(),
             ])->all(),
+            // Screenings anywhere, so pins can be expected and the view refreshed when they finish.
+            'runs' => ScreeningRunResource::collection(ScreeningRun::query()->shownTo($request->user())->get())->resolve($request),
         ]);
     }
 }

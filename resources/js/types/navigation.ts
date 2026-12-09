@@ -11,4 +11,11 @@ export type NavItem = {
     href: NonNullable<InertiaLinkProps['href']>;
     icon?: LucideIcon;
     isActive?: boolean;
+    /** A count waiting for attention, shown beside the title. */
+    badge?: number;
+};
+
+export type NavGroup = {
+    label: string;
+    items: NavItem[];
 };

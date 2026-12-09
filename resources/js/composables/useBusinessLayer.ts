@@ -1,10 +1,17 @@
 import { useHttp } from '@inertiajs/vue3';
-import { useDebounceFn } from '@vueuse/core';
-import { onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { useDebounceFn, useIntervalFn } from '@vueuse/core';
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import type { Ref } from 'vue';
 import BusinessMapController from '@/actions/App/Http/Controllers/BusinessMapController';
+import ScreeningRunController from '@/actions/App/Http/Controllers/ScreeningRunController';
+import { flagColor } from '@/lib/businesses';
 import { L } from '@/lib/leaflet';
-import type { BusinessView, MapBusiness, ScreenedAreaSummary } from '@/types';
+import type {
+    BusinessView,
+    MapBusiness,
+    ScreenedAreaSummary,
+    ScreeningRun,
+} from '@/types';
 
 export type BusinessLayerStatus =
     | 'idle'
@@ -16,11 +23,9 @@ export type BusinessLayerStatus =
 /** Above connection lines, below target pins. */
 const PANE = 'mapBusinesses';
 
-const fill = (flags: number) => (flags > 1 ? '#6d28d9' : '#8b5cf6');
-
 /**
- * Flagged businesses in the map view, drawn as their own layer and refetched as the view moves.
- * The server only stores businesses that matched a rule, so every pin is a pattern to check.
+ * Businesses in the map view, drawn as their own layer and refetched as the view moves: ones that
+ * matched a screening rule, and ones members added or research found.
  */
 export function useBusinessLayer(options: {
     map: () => L.Map | null;
@@ -32,6 +37,7 @@ export function useBusinessLayer(options: {
 }) {
     const businesses = shallowRef<MapBusiness[]>([]);
     const areas = shallowRef<ScreenedAreaSummary[]>([]);
+    const runs = shallowRef<ScreeningRun[]>([]);
     const covered = ref(false);
     const truncated = ref(false);
     const status = ref<BusinessLayerStatus>('idle');
@@ -78,6 +84,7 @@ export function useBusinessLayer(options: {
 
             businesses.value = answer.businesses;
             areas.value = answer.areas;
+            runs.value = answer.runs;
             covered.value = answer.covered;
             truncated.value = answer.truncated;
             status.value = 'loaded';
@@ -103,7 +110,7 @@ export function useBusinessLayer(options: {
         title.className = 'font-medium';
         title.textContent =
             members.length > 1
-                ? `${members.length} flagged businesses here`
+                ? `${members.length} businesses here`
                 : members[0].name;
         content.append(title);
 
@@ -163,7 +170,7 @@ export function useBusinessLayer(options: {
                 radius: members.length > 1 ? 8 : 6,
                 color: selected ? '#1e1b4b' : '#ffffff',
                 weight: selected ? 3 : 1.5,
-                fillColor: fill(flags),
+                fillColor: flagColor(flags),
                 fillOpacity: 0.9,
                 // Keep the click off the map, which would clear the selection or place a target.
                 bubblingMouseEvents: false,
@@ -223,11 +230,40 @@ export function useBusinessLayer(options: {
 
     watch([options.selectedId, options.rule], draw);
 
+    // While a county is being screened, check on the run alone, and fetch the view once when a
+    // run ends so its pins appear.
+    const active = (list: ScreeningRun[]) =>
+        list.filter(
+            (run) => run.status === 'queued' || run.status === 'running',
+        ).length;
+    const screening = computed(() => active(runs.value) > 0);
+    const runsHttp = useHttp();
+
+    async function checkRuns() {
+        const before = active(runs.value);
+        const answer = (await runsHttp.submit(
+            ScreeningRunController.index(),
+        )) as { runs: ScreeningRun[] };
+
+        runs.value = answer.runs;
+
+        if (active(answer.runs) < before) {
+            void load();
+        }
+    }
+
+    const poll = useIntervalFn(() => void checkRuns().catch(() => {}), 5000, {
+        immediate: false,
+    });
+
+    watch(screening, (running) => (running ? poll.resume() : poll.pause()));
+
     onBeforeUnmount(detach);
 
     return {
         businesses,
         areas,
+        runs,
         covered,
         truncated,
         status,

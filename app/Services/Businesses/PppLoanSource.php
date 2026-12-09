@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Businesses;
 
+use Closure;
 use DateTimeImmutable;
 use Generator;
 use GuzzleHttp\Psr7\StreamWrapper;
@@ -19,6 +20,9 @@ use Illuminate\Support\Facades\Http;
  */
 class PppLoanSource
 {
+    /** Rows between progress reports. */
+    private const PROGRESS_EVERY = 20_000;
+
     /** Columns this reads, found by name since the files have more than fifty. */
     private const COLUMNS = [
         'LoanNumber', 'DateApproved', 'ProcessingMethod', 'BorrowerName', 'BorrowerAddress', 'BorrowerCity',
@@ -32,28 +36,36 @@ class PppLoanSource
      * @param  array{state: string, ppp_county: string}  $area
      * @param  list<string>  $sources  URLs or local file paths.
      * @param  list<string>  $individualTypes  Business types that are people, not businesses.
+     * @param  (Closure(int $file, int $read, int|null $length): void)|null  $progress  Told how far into which file the read is, now and then.
      * @return Generator<int, PppRow>
      */
-    public function loans(array $area, array $sources, array $individualTypes): Generator
+    public function loans(array $area, array $sources, array $individualTypes, ?Closure $progress = null): Generator
     {
-        foreach ($sources as $source) {
-            yield from $this->read($source, $area, $individualTypes);
+        foreach ($sources as $index => $source) {
+            yield from $this->read($source, $area, $individualTypes, fn (int $read, ?int $length) => $progress?->__invoke($index, $read, $length));
         }
     }
 
     /**
      * @param  array{state: string, ppp_county: string}  $area
      * @param  list<string>  $individualTypes
+     * @param  Closure(int $read, int|null $length): void  $progress
      * @return Generator<int, PppRow>
      */
-    private function read(string $source, array $area, array $individualTypes): Generator
+    private function read(string $source, array $area, array $individualTypes, Closure $progress): Generator
     {
         [$handle, $length] = $this->open($source);
+        $county = RecordKeys::county($area['ppp_county']);
+        $rows = 0;
 
         try {
             $columns = $this->columns($handle, $source);
 
             while (($row = fgetcsv($handle, null, ',', '"', '')) !== false) {
+                if (++$rows % self::PROGRESS_EVERY === 0) {
+                    $progress((int) ftell($handle), $length);
+                }
+
                 if (count($row) < count($columns)) {
                     continue;
                 }
@@ -61,7 +73,7 @@ class PppLoanSource
                 $value = fn (string $column): string => self::text($row[$columns[$column]]);
 
                 if ($value('ProjectState') !== $area['state']
-                    || strtoupper($value('ProjectCountyName')) !== $area['ppp_county']
+                    || RecordKeys::county($value('ProjectCountyName')) !== $county
                     || in_array($value('BusinessType'), $individualTypes, true)) {
                     continue;
                 }

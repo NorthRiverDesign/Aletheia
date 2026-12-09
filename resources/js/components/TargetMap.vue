@@ -6,12 +6,13 @@ import {
     defaultCenter,
     defaultZoom,
     L,
+    latLngBounds,
     riskColor,
     searchRadius,
     vectorColor,
 } from '@/lib/leaflet';
 import { isFresh, isRunning, plural } from '@/lib/mapPlaces';
-import type { MapLink, MapPlace } from '@/types';
+import type { MapBounds, MapLink, MapPlace } from '@/types';
 
 export type MapArea = {
     latitude: number;
@@ -40,6 +41,8 @@ const props = defineProps<{
     layers: MapLayers;
     /** The member's own area: drawn as a ring, and framed instead of the places while set. */
     area?: MapArea | null;
+    /** The home region, e.g. Metro Detroit: framed when there is no area, instead of every place. */
+    home?: MapBounds | null;
 }>();
 
 const emit = defineEmits<{
@@ -832,6 +835,12 @@ function fit() {
         return;
     }
 
+    if (props.home) {
+        map.fitBounds(latLngBounds(props.home));
+
+        return;
+    }
+
     if (!located.value.length) {
         map.setView(defaultCenter, defaultZoom);
 
@@ -982,11 +991,12 @@ watch(
 );
 
 // Only reframe when the set of places changes, so polling doesn't move the view. A member's own
-// area holds the frame instead, so a filter or a new target doesn't pull them away from it.
+// area or the home region holds the frame instead, so a filter or a new target doesn't pull them
+// away from it.
 watch(
     () => located.value.map((place) => place.id).join(','),
     () => {
-        if (!props.area) {
+        if (!props.area && !props.home) {
             fit();
         }
     },

@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /*
@@ -44,7 +45,15 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/**
+ * The Census single-address geocoder placing the address it is asked for, as a business is added.
+ */
+function fakeGeocoder(string $point = '-83.0458,42.3314'): void
 {
-    // ..
+    [$longitude, $latitude] = array_map('floatval', explode(',', $point));
+
+    Http::preventStrayRequests();
+    Http::fake(['geocoding.geo.census.gov/geocoder/locations/address*' => Http::response(['result' => ['addressMatches' => [
+        ['coordinates' => ['x' => $longitude, 'y' => $latitude], 'addressComponents' => ['zip' => '48226'], 'matchedAddress' => '1 MAIN ST'],
+    ]]])]);
 }

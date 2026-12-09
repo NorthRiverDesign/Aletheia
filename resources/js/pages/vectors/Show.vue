@@ -9,7 +9,8 @@ import StatusBadge from '@/components/StatusBadge.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import VoteButton from '@/components/VoteButton.vue';
-import { destroy, edit, index, status, vote } from '@/routes/vectors';
+import { useBreadcrumbs } from '@/composables/useBreadcrumbs';
+import { destroy, edit, index, show, status, vote } from '@/routes/vectors';
 import type {
     Analysis,
     Finding,
@@ -22,7 +23,7 @@ import type {
 
 defineOptions({
     layout: {
-        breadcrumbs: [{ title: 'Vectors', href: index() }],
+        breadcrumbs: [{ title: 'Fraud vectors', href: index() }],
     },
 });
 
@@ -34,6 +35,11 @@ const props = defineProps<{
     analyses: Analysis[];
     targets: PickerOption[];
 }>();
+
+useBreadcrumbs(() => [
+    { title: 'Fraud vectors', href: index() },
+    { title: props.vector.title, href: show(props.vector.id) },
+]);
 
 function setStatus(value: ProposalStatus): void {
     router.patch(
