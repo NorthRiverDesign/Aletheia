@@ -10,6 +10,7 @@ use App\Models\Analysis;
 use App\Models\Finding;
 use App\Models\Target;
 use App\Models\Vector;
+use App\Services\PlatformOverview;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -55,8 +56,9 @@ class MapController extends Controller
 
     /**
      * Active targets on a map; reviewers also see where analyses are running and where leads were found.
+     * The map is the dashboard, so the platform overview loads after it in its side panel.
      */
-    public function __invoke(Request $request): Response
+    public function __invoke(Request $request, PlatformOverview $overview): Response
     {
         $isReviewer = $request->user()->can('viewAny', Finding::class);
 
@@ -82,6 +84,7 @@ class MapController extends Controller
             'vectors' => fn () => $request->user()->can('create', Analysis::class) ? $this->vectorOptions() : [],
             // Only sent when the timeline is opened.
             'timeline' => Inertia::optional(fn () => $isReviewer ? $this->timeline() : null),
+            'overview' => Inertia::defer(fn () => $overview->for($request->user(), $request)),
         ]);
     }
 

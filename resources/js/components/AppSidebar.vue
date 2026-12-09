@@ -3,7 +3,6 @@ import { Link, usePage } from '@inertiajs/vue3';
 import {
     ClipboardCheck,
     Crosshair,
-    LayoutGrid,
     Library,
     MapIcon,
     MapPin,
@@ -23,7 +22,7 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
-import { dashboard, map } from '@/routes';
+import { map } from '@/routes';
 import { index as analysesIndex } from '@/routes/analyses';
 import { index as findingsIndex } from '@/routes/findings';
 import { index as membersIndex } from '@/routes/members';
@@ -36,9 +35,9 @@ const page = usePage();
 
 const mainNavItems = computed<NavItem[]>(() => [
     {
-        title: 'Dashboard',
-        href: dashboard(),
-        icon: LayoutGrid,
+        title: 'Map',
+        href: map(),
+        icon: MapIcon,
     },
     {
         title: 'Vectors',
@@ -49,11 +48,6 @@ const mainNavItems = computed<NavItem[]>(() => [
         title: 'Targets',
         href: targetsIndex(),
         icon: MapPin,
-    },
-    {
-        title: 'Map',
-        href: map(),
-        icon: MapIcon,
     },
     {
         title: 'Reference data',
@@ -88,7 +82,7 @@ const mainNavItems = computed<NavItem[]>(() => [
             <SidebarMenu>
                 <SidebarMenuItem>
                     <SidebarMenuButton size="lg" as-child>
-                        <Link :href="dashboard()">
+                        <Link :href="map()">
                             <AppLogo />
                         </Link>
                     </SidebarMenuButton>

@@ -9,7 +9,7 @@ import {
 } from '@lucide/vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import { Button } from '@/components/ui/button';
-import { dashboard, home, login, register } from '@/routes';
+import { home, login, register } from '@/routes';
 
 const name = usePage().props.name;
 
@@ -66,21 +66,12 @@ const steps = [
                 {{ name }}
             </Link>
             <nav class="flex items-center gap-2">
-                <Button
-                    v-if="$page.props.auth.user"
-                    as-child
-                    class="rounded-full"
-                >
-                    <Link :href="dashboard()">Dashboard</Link>
+                <Button variant="ghost" as-child class="rounded-full">
+                    <Link :href="login()">Log in</Link>
                 </Button>
-                <template v-else>
-                    <Button variant="ghost" as-child class="rounded-full">
-                        <Link :href="login()">Log in</Link>
-                    </Button>
-                    <Button as-child class="rounded-full">
-                        <Link :href="register()">Sign up</Link>
-                    </Button>
-                </template>
+                <Button as-child class="rounded-full">
+                    <Link :href="register()">Sign up</Link>
+                </Button>
             </nav>
         </header>
 
@@ -105,36 +96,23 @@ const steps = [
             </p>
             <div class="mt-10 flex flex-wrap justify-center gap-3">
                 <Button
-                    v-if="$page.props.auth.user"
                     as-child
                     size="lg"
                     class="h-12 rounded-full px-7 text-base shadow-lg shadow-primary/25"
                 >
-                    <Link :href="dashboard()">
-                        Open your dashboard
+                    <Link :href="register()">
+                        Get started
                         <ArrowRight />
                     </Link>
                 </Button>
-                <template v-else>
-                    <Button
-                        as-child
-                        size="lg"
-                        class="h-12 rounded-full px-7 text-base shadow-lg shadow-primary/25"
-                    >
-                        <Link :href="register()">
-                            Get started
-                            <ArrowRight />
-                        </Link>
-                    </Button>
-                    <Button
-                        as-child
-                        size="lg"
-                        variant="outline"
-                        class="h-12 rounded-full px-7 text-base"
-                    >
-                        <Link :href="login()">Log in</Link>
-                    </Button>
-                </template>
+                <Button
+                    as-child
+                    size="lg"
+                    variant="outline"
+                    class="h-12 rounded-full px-7 text-base"
+                >
+                    <Link :href="login()">Log in</Link>
+                </Button>
             </div>
 
             <section

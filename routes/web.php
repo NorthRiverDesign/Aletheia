@@ -2,7 +2,6 @@
 
 use App\Http\Controllers\AnalysisController;
 use App\Http\Controllers\BannedEmailDomainController;
-use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FindingController;
 use App\Http\Controllers\MapController;
 use App\Http\Controllers\MemberController;
@@ -13,10 +12,12 @@ use App\Http\Controllers\VerificationController;
 use App\Http\Controllers\VoteController;
 use Illuminate\Support\Facades\Route;
 
-Route::inertia('/', 'Welcome')->name('home');
+// Signed-in members are sent on to the map by the guest middleware.
+Route::inertia('/', 'Welcome')->middleware('guest')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
-    Route::get('dashboard', DashboardController::class)->name('dashboard');
+    // The map is the dashboard; the old address still works.
+    Route::redirect('dashboard', '/map')->name('dashboard');
     Route::get('map', MapController::class)->name('map');
 
     Route::resource('vectors', VectorController::class);

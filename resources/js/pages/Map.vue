@@ -17,6 +17,7 @@ import MapControls from '@/components/MapControls.vue';
 import MapFilterCards from '@/components/MapFilterCards.vue';
 import MapLegend from '@/components/MapLegend.vue';
 import MapLiveStatus from '@/components/MapLiveStatus.vue';
+import MapOverview from '@/components/MapOverview.vue';
 import MapPlaceDetail from '@/components/MapPlaceDetail.vue';
 import MapPlaceList from '@/components/MapPlaceList.vue';
 import MapReplayBar from '@/components/MapReplayBar.vue';
@@ -43,6 +44,7 @@ import type {
     MapPlace,
     MapHistory,
     PickerOption,
+    PlatformOverview,
 } from '@/types';
 
 defineOptions({
@@ -60,6 +62,8 @@ const props = defineProps<{
     vectors: PickerOption[];
     /** Only loaded once the timeline is opened; null for members. */
     timeline?: MapHistory | null;
+    /** Deferred: loads after the map. */
+    overview?: PlatformOverview;
 }>();
 
 const isAdmin = computed(() => usePage().props.auth.user.is_admin);
@@ -405,14 +409,21 @@ function showDetails() {
     );
 }
 
-const panel = ref<'places' | 'activity'>('places');
-const tabs = computed(() => [
-    { value: 'places' as const, label: 'Places', count: visible.value.length },
-    {
-        value: 'activity' as const,
-        label: 'Live activity',
-        count: props.activity.length,
-    },
+type Panel = 'places' | 'activity' | 'overview';
+
+const panel = ref<Panel>('places');
+const tabs = computed<{ value: Panel; label: string; count?: number }[]>(() => [
+    { value: 'places', label: 'Places', count: visible.value.length },
+    ...(isAdmin.value
+        ? [
+              {
+                  value: 'activity' as const,
+                  label: 'Activity',
+                  count: props.activity.length,
+              },
+          ]
+        : []),
+    { value: 'overview', label: 'Overview' },
 ]);
 
 const inProgress = computed(() =>
@@ -889,7 +900,6 @@ watch(
                 />
 
                 <div
-                    v-if="isAdmin"
                     role="tablist"
                     aria-label="Side panel"
                     class="flex gap-1 rounded-lg bg-muted p-1 text-sm"
@@ -912,6 +922,7 @@ watch(
                     >
                         {{ tab.label }}
                         <span
+                            v-if="tab.count !== undefined"
                             class="text-xs text-muted-foreground tabular-nums"
                             >{{ tab.count }}</span
                         >
@@ -925,6 +936,12 @@ watch(
                     :place-ids="placeIds"
                     :now="now"
                     @select="(id) => select(id, true)"
+                />
+
+                <MapOverview
+                    v-else-if="panel === 'overview'"
+                    :overview="overview"
+                    :reviewer="isAdmin"
                 />
 
                 <MapPlaceList

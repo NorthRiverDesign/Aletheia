@@ -241,3 +241,24 @@ export type BannedEmailDomain = {
     banned_by: string | null;
     created_at: string | null;
 };
+
+/** The map's Overview tab. Counts that are null are for reviewers only. */
+export type PlatformOverview = {
+    stats: {
+        vectors: number;
+        targets: number;
+        proposals: number;
+        pending_findings: number | null;
+        high_risk_findings: number | null;
+    };
+    live: {
+        places: number;
+        searches: number | null;
+        searched_places: number | null;
+        new_leads: number | null;
+    };
+    proposedVectors: Vector[];
+    proposedTargets: Target[];
+    topFindings: Finding[];
+    recentAnalyses: Analysis[];
+};

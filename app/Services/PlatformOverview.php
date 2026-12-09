@@ -1,6 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+declare(strict_types=1);
+
+namespace App\Services;
 
 use App\Enums\AnalysisStatus;
 use App\Enums\FindingStatus;
@@ -12,22 +14,33 @@ use App\Http\Resources\VectorResource;
 use App\Models\Analysis;
 use App\Models\Finding;
 use App\Models\Target;
+use App\Models\User;
 use App\Models\Vector;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
-use Inertia\Response;
 
-class DashboardController extends Controller
+/**
+ * What the community wants looked at next and, for reviewers, what is running and the top leads.
+ */
+class PlatformOverview
 {
-    /**
-     * Platform overview: what the community wants looked at next and, for reviewers, the top leads.
-     */
-    public function __invoke(Request $request): Response
-    {
-        $user = $request->user();
-        $isReviewer = $user->can('viewAny', Finding::class);
+    private const LIST_LIMIT = 5;
 
-        return Inertia::render('Dashboard', [
+    /**
+     * @return array{
+     *     stats: array{vectors: int, targets: int, proposals: int, pending_findings: int|null, high_risk_findings: int|null},
+     *     live: array{places: int, searches: int|null, searched_places: int|null, new_leads: int|null},
+     *     proposedVectors: array<int, array<mixed>>,
+     *     proposedTargets: array<int, array<mixed>>,
+     *     topFindings: array<int, array<mixed>>,
+     *     recentAnalyses: array<int, array<mixed>>,
+     * }
+     */
+    public function for(User $user, Request $request): array
+    {
+        $isReviewer = $user->can('viewAny', Finding::class);
+        $inProgress = [AnalysisStatus::Queued, AnalysisStatus::Running];
+
+        return [
             'stats' => [
                 'vectors' => Vector::where('status', ProposalStatus::Active)->count(),
                 'targets' => Target::where('status', ProposalStatus::Active)->count(),
@@ -36,17 +49,15 @@ class DashboardController extends Controller
                 'pending_findings' => $isReviewer ? Finding::where('status', FindingStatus::Pending)->count() : null,
                 'high_risk_findings' => $isReviewer ? Finding::where('status', FindingStatus::Pending)->where('risk_score', '>=', 75)->count() : null,
             ],
-            // The "live now" strip that leads to the map; search and lead counts are for reviewers only.
-            'map' => [
+            // Search and lead counts are for reviewers only.
+            'live' => [
                 'places' => Target::query()
                     ->where('status', ProposalStatus::Active)
                     ->whereNotNull('latitude')
                     ->whereNotNull('longitude')
                     ->count(),
-                'searches' => $isReviewer ? Analysis::whereIn('status', [AnalysisStatus::Queued, AnalysisStatus::Running])->count() : null,
-                'searched_places' => $isReviewer
-                    ? Analysis::whereIn('status', [AnalysisStatus::Queued, AnalysisStatus::Running])->distinct()->count('target_id')
-                    : null,
+                'searches' => $isReviewer ? Analysis::whereIn('status', $inProgress)->count() : null,
+                'searched_places' => $isReviewer ? Analysis::whereIn('status', $inProgress)->distinct()->count('target_id') : null,
                 'new_leads' => $isReviewer
                     ? Finding::where('status', '!=', FindingStatus::Dismissed)->where('created_at', '>=', now()->subDay())->count()
                     : null,
@@ -56,7 +67,7 @@ class DashboardController extends Controller
                 ->withVoteFrom($user)
                 ->orderByDesc('votes_count')
                 ->latest('id')
-                ->limit(5)
+                ->limit(self::LIST_LIMIT)
                 ->get()
                 ->map(fn (Vector $vector) => VectorResource::make($vector)->resolve($request))
                 ->all(),
@@ -65,7 +76,7 @@ class DashboardController extends Controller
                 ->withVoteFrom($user)
                 ->orderByDesc('votes_count')
                 ->latest('id')
-                ->limit(5)
+                ->limit(self::LIST_LIMIT)
                 ->get()
                 ->map(fn (Target $target) => TargetResource::make($target)->resolve($request))
                 ->all(),
@@ -75,7 +86,7 @@ class DashboardController extends Controller
                     ->where('status', FindingStatus::Pending)
                     ->orderByDesc('risk_score')
                     ->latest('id')
-                    ->limit(5)
+                    ->limit(self::LIST_LIMIT)
                     ->get()
                     ->map(fn (Finding $finding) => FindingResource::make($finding)->resolve($request))
                     ->all()
@@ -86,11 +97,11 @@ class DashboardController extends Controller
                     ->withCount('findings')
                     ->withMax('findings', 'risk_score')
                     ->latest('id')
-                    ->limit(5)
+                    ->limit(self::LIST_LIMIT)
                     ->get()
                     ->map(fn (Analysis $analysis) => AnalysisResource::make($analysis)->resolve($request))
                     ->all()
                 : [],
-        ]);
+        ];
     }
 }

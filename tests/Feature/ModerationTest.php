@@ -81,7 +81,7 @@ test('a banned member is signed out on their next request', function () {
     $member = User::factory()->banned()->create();
 
     $this->actingAs($member)
-        ->get(route('dashboard'))
+        ->get(route('map'))
         ->assertRedirect(route('login'))
         ->assertSessionHasErrors(['email' => 'This account has been suspended.']);
 
@@ -93,7 +93,7 @@ test('a banned member cannot sign back in', function () {
 
     $this->post(route('login.store'), ['email' => $member->email, 'password' => 'password']);
 
-    $this->get(route('dashboard'))
+    $this->get(route('map'))
         ->assertRedirect(route('login'))
         ->assertSessionHasErrors('email');
 
@@ -109,7 +109,7 @@ test('lifting a ban restores access', function () {
 
     expect($member->fresh()->isBanned())->toBeFalse();
 
-    $this->actingAs($member->fresh())->get(route('dashboard'))->assertOk();
+    $this->actingAs($member->fresh())->get(route('map'))->assertOk();
 });
 
 test('members cannot grant themselves admin access or lift their own ban', function () {
