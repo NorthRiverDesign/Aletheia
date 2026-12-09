@@ -2,7 +2,8 @@
 
 use App\Http\Controllers\AnalysisController;
 use App\Http\Controllers\BannedEmailDomainController;
-use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\BusinessController;
+use App\Http\Controllers\BusinessMapController;
 use App\Http\Controllers\FindingController;
 use App\Http\Controllers\MapController;
 use App\Http\Controllers\MemberController;
@@ -11,13 +12,30 @@ use App\Http\Controllers\TargetController;
 use App\Http\Controllers\VectorController;
 use App\Http\Controllers\VerificationController;
 use App\Http\Controllers\VoteController;
+use App\Http\Controllers\ZipCodeController;
 use Illuminate\Support\Facades\Route;
 
-Route::inertia('/', 'Welcome')->name('home');
+// Signed-in members are sent on to the map by the guest middleware.
+Route::inertia('/', 'Welcome')->middleware('guest')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
-    Route::get('dashboard', DashboardController::class)->name('dashboard');
+    // The map is the dashboard; the old address still works.
+    Route::redirect('dashboard', '/map')->name('dashboard');
     Route::get('map', MapController::class)->name('map');
+    // Each new ZIP code is a request to the Census Bureau, so lookups are rationed.
+    Route::get('map/zip/{zip}', ZipCodeController::class)
+        ->where('zip', '[0-9]{5}')
+        ->middleware('throttle:30,1')
+        ->name('map.zip');
+    Route::get('map/businesses', BusinessMapController::class)->name('map.businesses');
+
+    Route::get('businesses/{business}', [BusinessController::class, 'show'])->name('businesses.show');
+    Route::post('businesses/{business}/vote', [VoteController::class, 'business'])
+        ->middleware('throttle:60,1')
+        ->name('businesses.vote');
+    Route::post('businesses/{business}/investigate', [BusinessController::class, 'investigate'])
+        ->middleware('throttle:30,1')
+        ->name('businesses.investigate');
 
     Route::resource('vectors', VectorController::class);
     Route::patch('vectors/{vector}/status', [VectorController::class, 'updateStatus'])->name('vectors.status');
@@ -43,6 +61,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('members', [MemberController::class, 'index'])->name('members.index');
     Route::put('members/{user}/ban', [MemberController::class, 'ban'])->name('members.ban');
     Route::delete('members/{user}/ban', [MemberController::class, 'unban'])->name('members.unban');
+    Route::put('members/{user}/contributor', [MemberController::class, 'grantContributor'])->name('members.contributor');
+    Route::delete('members/{user}/contributor', [MemberController::class, 'revokeContributor'])->name('members.contributor.revoke');
     Route::resource('banned-domains', BannedEmailDomainController::class)->only(['store', 'destroy']);
 });
 

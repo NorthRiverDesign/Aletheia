@@ -48,7 +48,7 @@ class ClaudeFraudAnalyzer implements FindingVerifier, FraudAnalyzer
 
         [$input, $model, $usage] = $this->callTool(
             system: AnalysisPrompt::system($references->global),
-            prompt: AnalysisPrompt::user($vector, $target, $references->target, $webSearch),
+            prompt: AnalysisPrompt::user($vector, $target, $references, $webSearch),
             tool: BetaTool::with(
                 inputSchema: AnalysisPrompt::findingsSchema(),
                 name: AnalysisPrompt::TOOL_NAME,
@@ -69,7 +69,7 @@ class ClaudeFraudAnalyzer implements FindingVerifier, FraudAnalyzer
 
         [$input, $model, $usage] = $this->callTool(
             system: VerificationPrompt::system($references->global),
-            prompt: VerificationPrompt::user($finding, $references->target, $webAccess),
+            prompt: VerificationPrompt::user($finding, $references, $webAccess),
             tool: BetaTool::with(
                 inputSchema: VerificationPrompt::verificationSchema(),
                 name: VerificationPrompt::TOOL_NAME,

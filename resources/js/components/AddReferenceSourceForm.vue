@@ -3,15 +3,18 @@ import { Form } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import ReferenceSourceController from '@/actions/App/Http/Controllers/ReferenceSourceController';
 import InputError from '@/components/InputError.vue';
+import StateSelect from '@/components/StateSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import type { Option } from '@/types';
 
 /**
- * Without a targetId the link joins the national catalog used by every analysis.
+ * Without a targetId the link joins the catalog: national, or for one of `states` when chosen.
  */
 const props = defineProps<{
     targetId?: number;
+    states?: Option[];
 }>();
 // vue-tsc 3.3 mangles `//` inside template attribute values (vuejs/language-tools#6322).
 const urlPlaceholder = 'https://';
@@ -61,6 +64,14 @@ const urlPlaceholder = 'https://';
             />
             <InputError :message="errors.description" />
         </div>
+        <StateSelect
+            v-if="!props.targetId && props.states"
+            id="reference-state"
+            :states="props.states"
+            empty-label="Every state"
+            hint="Choose a state for datasets that only cover it, such as a state's own records."
+            :error="errors.state"
+        />
         <div class="sm:col-span-2">
             <Button :disabled="processing" variant="outline">
                 <Plus /> Add reference

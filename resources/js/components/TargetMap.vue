@@ -13,10 +13,19 @@ import {
 import { isFresh, isRunning, plural } from '@/lib/mapPlaces';
 import type { MapLink, MapPlace } from '@/types';
 
+export type MapArea = {
+    latitude: number;
+    longitude: number;
+    /** In meters. */
+    radius: number;
+};
+
 export type MapLayers = {
     areas: boolean;
     links: boolean;
     heat: boolean;
+    /** Drawn by the page's business layer, not here. */
+    businesses: boolean;
 };
 
 const props = defineProps<{
@@ -29,6 +38,8 @@ const props = defineProps<{
     /** While true, a click on the map picks a spot instead of clearing the selection. */
     placing?: boolean;
     layers: MapLayers;
+    /** The member's own area: drawn as a ring, and framed instead of the places while set. */
+    area?: MapArea | null;
 }>();
 
 const emit = defineEmits<{
@@ -42,9 +53,10 @@ const container = ref<HTMLElement>();
 // Leaflet objects stay out of Vue's reactivity; proxies break them.
 let map: L.Map | null = null;
 const groups: Record<
-    'pins' | 'areas' | 'heat' | 'links' | 'pings',
+    'pins' | 'areas' | 'heat' | 'links' | 'pings' | 'home',
     L.LayerGroup | null
 > = {
+    home: null,
     pins: null,
     areas: null,
     heat: null,
@@ -776,8 +788,47 @@ function markHover() {
     hovered?.classList.add('map-hover');
 }
 
+function drawArea() {
+    groups.home?.clearLayers();
+
+    if (!props.area || !groups.home) {
+        return;
+    }
+
+    const center = L.latLng(props.area.latitude, props.area.longitude);
+    const style = { pane: 'mapAreas', color: '#4f46e5', interactive: false };
+
+    L.circle(center, {
+        ...style,
+        radius: props.area.radius,
+        weight: 1.5,
+        dashArray: '4 6',
+        fillOpacity: 0.04,
+    }).addTo(groups.home);
+    L.circleMarker(center, {
+        ...style,
+        radius: 6,
+        color: '#ffffff',
+        weight: 3,
+        fillColor: '#4f46e5',
+        fillOpacity: 1,
+    }).addTo(groups.home);
+}
+
 function fit() {
     if (!map) {
+        return;
+    }
+
+    const padding = map.getSize().x < 480 ? 24 : 48;
+
+    if (props.area) {
+        const { latitude, longitude, radius } = props.area;
+
+        map.fitBounds(L.latLng(latitude, longitude).toBounds(radius * 2), {
+            padding: [padding, padding],
+        });
+
         return;
     }
 
@@ -786,8 +837,6 @@ function fit() {
 
         return;
     }
-
-    const padding = map.getSize().x < 480 ? 24 : 48;
 
     map.fitBounds(L.latLngBounds(located.value.map(latLng)), {
         padding: [padding, padding],
@@ -837,7 +886,10 @@ function ping(id: number, color: string) {
     timers.add(timer);
 }
 
-defineExpose({ fit, focus, ping });
+/** The Leaflet map itself, for layers kept outside this component. */
+const leaflet = () => map;
+
+defineExpose({ fit, focus, ping, leaflet });
 
 onMounted(() => {
     map = createMap(container.value!);
@@ -860,6 +912,7 @@ onMounted(() => {
         }
     }
 
+    groups.home = L.layerGroup().addTo(map);
     groups.heat = L.layerGroup().addTo(map);
     groups.areas = L.layerGroup().addTo(map);
     groups.links = L.layerGroup().addTo(map);
@@ -889,6 +942,7 @@ onMounted(() => {
     map.on('zoomend', sync);
 
     sync();
+    drawArea();
     fit();
 });
 
@@ -927,8 +981,26 @@ watch(
         ),
 );
 
-// Only reframe when the set of places changes, so polling doesn't move the view.
-watch(() => located.value.map((place) => place.id).join(','), fit);
+// Only reframe when the set of places changes, so polling doesn't move the view. A member's own
+// area holds the frame instead, so a filter or a new target doesn't pull them away from it.
+watch(
+    () => located.value.map((place) => place.id).join(','),
+    () => {
+        if (!props.area) {
+            fit();
+        }
+    },
+);
+
+watch(
+    () =>
+        props.area &&
+        [props.area.latitude, props.area.longitude, props.area.radius].join(),
+    () => {
+        drawArea();
+        fit();
+    },
+);
 
 watch(
     () => props.selectedId,

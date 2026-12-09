@@ -22,6 +22,7 @@ class VectorResource extends JsonResource
             'id' => $this->id,
             'title' => $this->title,
             'category' => ['value' => $this->category->value, 'label' => $this->category->label()],
+            'state' => $this->state ? ['value' => $this->state->value, 'label' => $this->state->label()] : null,
             'summary' => $this->summary,
             'description' => $this->description,
             'indicators' => $this->indicators,

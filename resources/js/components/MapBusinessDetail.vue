@@ -1,0 +1,159 @@
+<script setup lang="ts">
+import { Form, Link } from '@inertiajs/vue3';
+import { Search, X } from '@lucide/vue';
+import BusinessController from '@/actions/App/Http/Controllers/BusinessController';
+import BusinessVoteButton from '@/components/BusinessVoteButton.vue';
+import { Button } from '@/components/ui/button';
+import { dollars, flagColor, ruleDetail } from '@/lib/businesses';
+import { show as showBusiness } from '@/routes/businesses';
+import { show as showTarget } from '@/routes/targets';
+import type { MapBusiness, ScreeningRuleDetail } from '@/types';
+
+const props = defineProps<{
+    business: MapBusiness;
+    /** Other flagged businesses at the same point. */
+    neighbors: MapBusiness[];
+    rules: ScreeningRuleDetail[];
+    /** Contributors and admins can make the business a target; members vote. */
+    canPropose: boolean;
+    /** Admins' investigations also start analyses. */
+    canAnalyze: boolean;
+}>();
+
+const emit = defineEmits<{
+    voted: [];
+    select: [id: number];
+    close: [];
+}>();
+</script>
+
+<template>
+    <section
+        class="space-y-4 rounded-xl border p-4"
+        aria-label="Selected business"
+    >
+        <header class="flex items-start gap-3">
+            <span
+                class="mt-1.5 size-3 shrink-0 rounded-full"
+                :style="{ backgroundColor: flagColor(business.flags.length) }"
+            />
+            <div class="min-w-0 flex-1">
+                <h2 class="font-semibold">{{ business.name }}</h2>
+                <p class="text-sm text-muted-foreground">
+                    {{ business.address
+                    }}{{ business.city ? `, ${business.city}` : '' }},
+                    {{ business.state }} {{ business.zip5 }}
+                </p>
+            </div>
+            <button
+                type="button"
+                class="-m-1 rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                aria-label="Close business"
+                @click="emit('close')"
+            >
+                <X class="size-4" />
+            </button>
+        </header>
+
+        <ul class="space-y-3">
+            <li
+                v-for="flag in business.flags"
+                :key="flag.rule"
+                class="space-y-1"
+            >
+                <p class="text-sm font-medium">
+                    {{ ruleDetail(rules, flag.rule)?.label ?? flag.rule }}
+                </p>
+                <ul class="space-y-0.5 text-sm">
+                    <li v-for="fact in flag.facts" :key="fact">{{ fact }}</li>
+                </ul>
+                <p class="text-xs text-muted-foreground">
+                    {{ ruleDetail(rules, flag.rule)?.explanation }}
+                </p>
+                <p
+                    v-if="ruleDetail(rules, flag.rule)"
+                    class="text-xs text-muted-foreground"
+                >
+                    Relates to:
+                    <span class="font-medium text-foreground">{{
+                        ruleDetail(rules, flag.rule)!.vector
+                    }}</span>
+                </p>
+            </li>
+        </ul>
+
+        <dl class="grid grid-cols-2 gap-3 text-sm">
+            <div>
+                <dt class="text-xs text-muted-foreground">PPP loans</dt>
+                <dd class="font-medium tabular-nums">
+                    {{
+                        business.ppp_loans
+                            ? `${business.ppp_loans} · ${dollars(business.ppp_cents)}`
+                            : 'None'
+                    }}
+                </dd>
+            </div>
+            <div>
+                <dt class="text-xs text-muted-foreground">Federal awards</dt>
+                <dd class="font-medium tabular-nums">
+                    {{
+                        business.federal_cents
+                            ? dollars(business.federal_cents)
+                            : 'None'
+                    }}
+                </dd>
+            </div>
+        </dl>
+
+        <div v-if="neighbors.length" class="space-y-1">
+            <p class="text-xs text-muted-foreground">
+                Also flagged at this spot
+            </p>
+            <ul class="flex flex-wrap gap-1.5">
+                <li v-for="neighbor in neighbors" :key="neighbor.id">
+                    <button
+                        type="button"
+                        class="rounded-md bg-muted px-2 py-0.5 text-xs font-medium hover:bg-accent"
+                        @click="emit('select', neighbor.id)"
+                    >
+                        {{ neighbor.name }}
+                    </button>
+                </li>
+            </ul>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 border-t pt-3">
+            <BusinessVoteButton
+                :business-id="business.id"
+                :count="business.votes_count"
+                :voted="business.has_voted"
+                @voted="emit('voted')"
+            />
+            <Link
+                v-if="business.target_id"
+                :href="showTarget(business.target_id)"
+                class="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+            >
+                Open target
+            </Link>
+            <Form
+                v-else-if="props.canPropose"
+                v-bind="BusinessController.investigate.form(business.id)"
+                #default="{ processing }"
+            >
+                <Button type="submit" :disabled="processing">
+                    <Search />
+                    {{
+                        props.canAnalyze ? 'Investigate' : 'Propose as a target'
+                    }}
+                </Button>
+            </Form>
+            <Link
+                :href="showBusiness(business.id)"
+                class="text-sm font-medium text-primary hover:underline"
+            >
+                Full profile and connections
+            </Link>
+        </div>
+    </section>
+</template>

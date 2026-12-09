@@ -2,6 +2,7 @@
 
 use App\Enums\AnalysisStatus;
 use App\Enums\FindingStatus;
+use App\Enums\UsState;
 use App\Models\Analysis;
 use App\Models\Finding;
 use App\Models\Target;
@@ -10,6 +11,53 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 test('guests are redirected to the login page', function () {
     $this->get(route('map'))->assertRedirect(route('login'));
+});
+
+test('signed-in members land on the map from the home page, the old dashboard and the login page', function () {
+    $this->actingAs(User::factory()->create());
+
+    $this->get(route('home'))->assertRedirect(route('map'));
+    $this->get('/dashboard')->assertRedirect('/map');
+    $this->get(route('login'))->assertRedirect(route('map'));
+});
+
+test('the overview loads after the map', function () {
+    Target::factory()->proposed()->create();
+
+    $this->actingAs(User::factory()->create())
+        ->get(route('map'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('places')
+            ->missing('overview')
+            ->loadDeferredProps(fn (Assert $reload) => $reload
+                ->where('overview.stats.proposals', 1)
+                ->has('overview.proposedTargets', 1)
+                ->where('overview.stats.pending_findings', null)
+                ->where('overview.topFindings', [])
+                ->where('overview.recentAnalyses', [])));
+});
+
+test('the overview tells reviewers what is happening on the map', function () {
+    $target = Target::factory()->located()->create();
+    Target::factory()->create();
+    Analysis::factory()->for($target)->count(2)->create(['status' => AnalysisStatus::Running]);
+    Analysis::factory()->for(Target::factory())->create(['status' => AnalysisStatus::Queued]);
+    Finding::factory()->for(Analysis::factory()->completed()->for($target))->create();
+    Finding::factory()->for(Analysis::factory()->completed()->for($target))->create(['created_at' => now()->subDays(2)]);
+    Finding::factory()->for(Analysis::factory()->completed()->for($target))->create(['status' => FindingStatus::Dismissed]);
+
+    $this->actingAs(User::factory()->admin()->create())
+        ->get(route('map'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->loadDeferredProps(fn (Assert $reload) => $reload
+                ->where('overview.live', ['places' => 1, 'searches' => 3, 'searched_places' => 2, 'new_leads' => 1])));
+
+    $this->actingAs(User::factory()->create())
+        ->get(route('map'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->loadDeferredProps(fn (Assert $reload) => $reload
+                ->where('overview.live', ['places' => 1, 'searches' => null, 'searched_places' => null, 'new_leads' => null])));
 });
 
 test('members see active targets that have a location, without activity', function () {
@@ -44,7 +92,7 @@ test('members see active targets that have a location, without activity', functi
 });
 
 test('reviewers see where searches are running and open leads were found', function () {
-    $target = Target::factory()->located()->create(['name' => 'City of Alpha']);
+    $target = Target::factory()->located()->create(['name' => 'City of Alpha', 'state' => UsState::Minnesota]);
     $queued = Analysis::factory()->for($target)->create(['status' => AnalysisStatus::Queued]);
     $running = Analysis::factory()->for($target)->create(['status' => AnalysisStatus::Running, 'started_at' => now()]);
     Analysis::factory()->for($target)->create(['status' => AnalysisStatus::Failed]);
@@ -67,6 +115,7 @@ test('reviewers see where searches are running and open leads were found', funct
                 ->where('name', 'City of Alpha')
                 ->where('type', ['value' => $target->type->value, 'label' => $target->type->label()])
                 ->where('region', $target->region)
+                ->where('state', 'MN')
                 ->where('latitude', 44.977753)
                 ->where('longitude', -93.265015)
                 ->where('votes_count', 0)

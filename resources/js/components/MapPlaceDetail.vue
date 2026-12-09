@@ -340,6 +340,7 @@ function since(search: MapSearch) {
             <RunAnalysisForm
                 v-if="starting"
                 :target-id="place.id"
+                :target-state="place.state"
                 :vectors="vectors"
                 stay
                 compact

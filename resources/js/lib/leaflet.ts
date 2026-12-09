@@ -47,7 +47,7 @@ export function riskColor(score: number) {
 }
 
 /**
- * A rough search area, in metres, for a target type. Targets carry a point, not a boundary,
+ * A rough search area, in meters, for a target type. Targets carry a point, not a boundary,
  * so this only suggests the ground a search covers.
  */
 export function searchRadius(type: string) {

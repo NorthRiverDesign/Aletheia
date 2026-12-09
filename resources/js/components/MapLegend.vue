@@ -36,6 +36,12 @@ const pins = [
             >
             Nearby places, grouped (select to zoom in)
         </li>
+        <li class="flex items-center gap-1.5">
+            <span
+                class="size-3 rounded-full border border-white bg-violet-500 shadow-sm"
+            />
+            Flagged business: a pattern to check, not a finding
+        </li>
     </ul>
     <ul
         v-else
@@ -78,6 +84,12 @@ const pins = [
                 >3</span
             >
             Nearby places, grouped
+        </li>
+        <li class="flex items-center gap-1.5">
+            <span
+                class="size-3 rounded-full border border-white bg-violet-500 shadow-sm"
+            />
+            Flagged business: a pattern to check, not a finding
         </li>
         <li class="flex items-center gap-1.5">
             <span class="h-1 w-4 rounded-full bg-purple-500" />

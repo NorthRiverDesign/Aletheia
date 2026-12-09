@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import TargetController from '@/actions/App/Http/Controllers/TargetController';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import StateSelect from '@/components/StateSelect.vue';
 import LocationPicker from '@/components/LocationPicker.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,6 +23,7 @@ defineOptions({
 const props = defineProps<{
     target: Target | null;
     types: Option[];
+    states: Option[];
 }>();
 
 const isAdmin = computed(() => usePage().props.auth.user.is_admin);
@@ -89,10 +91,19 @@ const urlPlaceholder = 'https://';
                     id="region"
                     name="region"
                     :default-value="target?.region ?? ''"
-                    placeholder="e.g. Minnesota"
+                    placeholder="e.g. Hennepin County"
                 />
                 <InputError :message="errors.region" />
             </div>
+
+            <StateSelect
+                id="state"
+                :states="states"
+                :default-value="target?.state?.value"
+                empty-label="Not in one state"
+                hint="Analyses also use the vectors and datasets kept for this state."
+                :error="errors.state"
+            />
 
             <LocationPicker
                 :latitude="target?.latitude ?? null"

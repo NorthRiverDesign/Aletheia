@@ -10,13 +10,17 @@ import {
     useOnline,
     useScrollLock,
 } from '@vueuse/core';
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
 import MapActivityFeed from '@/components/MapActivityFeed.vue';
+import MapBusinessDetail from '@/components/MapBusinessDetail.vue';
+import MapBusinessList from '@/components/MapBusinessList.vue';
 import MapControls from '@/components/MapControls.vue';
 import MapFilterCards from '@/components/MapFilterCards.vue';
 import MapLegend from '@/components/MapLegend.vue';
 import MapLiveStatus from '@/components/MapLiveStatus.vue';
+import MapNearMe from '@/components/MapNearMe.vue';
+import MapOverview from '@/components/MapOverview.vue';
 import MapPlaceDetail from '@/components/MapPlaceDetail.vue';
 import MapPlaceList from '@/components/MapPlaceList.vue';
 import MapReplayBar from '@/components/MapReplayBar.vue';
@@ -26,7 +30,9 @@ import RiskScore from '@/components/RiskScore.vue';
 import TargetMap from '@/components/TargetMap.vue';
 import type { MapLayers } from '@/components/TargetMap.vue';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useBusinessLayer } from '@/composables/useBusinessLayer';
 import { useMapReplay } from '@/composables/useMapReplay';
+import { radii, useNearMe } from '@/composables/useNearMe';
 import { riskColor, vectorColor } from '@/lib/leaflet';
 import { hasLeads, isRunning, placeSummary, plural } from '@/lib/mapPlaces';
 import { cn, timeAgo } from '@/lib/utils';
@@ -43,6 +49,8 @@ import type {
     MapPlace,
     MapHistory,
     PickerOption,
+    PlatformOverview,
+    ScreeningRuleDetail,
 } from '@/types';
 
 defineOptions({
@@ -60,9 +68,13 @@ const props = defineProps<{
     vectors: PickerOption[];
     /** Only loaded once the timeline is opened; null for members. */
     timeline?: MapHistory | null;
+    /** Deferred: loads after the map. */
+    overview?: PlatformOverview;
+    screeningRules: ScreeningRuleDetail[];
 }>();
 
 const isAdmin = computed(() => usePage().props.auth.user.is_admin);
+const canPropose = computed(() => usePage().props.auth.canPropose);
 
 const isHighRisk = (place: MapPlace) =>
     hasLeads(place) && (place.max_risk_score ?? 0) >= 75;
@@ -235,7 +247,28 @@ const visible = computed(() => {
 
 const placeIds = computed(() => new Set(props.places.map((place) => place.id)));
 
+// The member's own area frames the map and narrows the list, nearest first. The map keeps every
+// pin, so panning away still shows the rest.
+const nearMe = useNearMe();
+const { origin, radius: nearRadius, status: nearStatus } = nearMe;
+const area = computed(() =>
+    origin.value
+        ? {
+              latitude: origin.value.latitude,
+              longitude: origin.value.longitude,
+              radius: nearMe.meters(),
+          }
+        : null,
+);
+const near = computed(() => nearMe.nearby(visible.value));
+const listed = computed(() => near.value?.places ?? visible.value);
+const widerRadius = computed(() =>
+    radii.find((miles) => miles > nearRadius.value),
+);
+
 const selectedId = ref<number | null>(null);
+/** A flagged business picked on the map; picking one clears the place, and the other way round. */
+const selectedBusinessId = ref<number | null>(null);
 // Live data for the details panel; the map card follows the replay.
 const selected = computed(
     () => props.places.find((place) => place.id === selectedId.value) ?? null,
@@ -288,6 +321,7 @@ function placeAt(latitude: number, longitude: number) {
 /** Select a place; `focus` also flies the map to it, for picks made outside the map. */
 function select(id: number | null, focus = false) {
     selectedId.value = id;
+    selectedBusinessId.value = null;
 
     if (id === null) {
         // Touch screens never fire mouseleave, so clear the hover a tap left behind.
@@ -324,10 +358,88 @@ watch(visible, (places) => {
 
 const layers = useLocalStorage<MapLayers>(
     'aletheia.map.layers',
-    { areas: true, links: true, heat: false },
+    { areas: true, links: true, heat: false, businesses: true },
     { mergeDefaults: true },
 );
 const follow = useLocalStorage('aletheia.map.follow', false);
+
+// Flagged businesses in view, refetched as the map moves; their list follows the member's area.
+const businessRule = ref<string | null>(null);
+const businessLayer = useBusinessLayer({
+    map: () => mapView.value?.leaflet() ?? null,
+    enabled: computed(() => layers.value.businesses),
+    rule: businessRule,
+    selectedId: selectedBusinessId,
+    onSelect: (id) => selectBusiness(id),
+});
+const businessMiles = computed(() =>
+    nearMe.distances(businessLayer.businesses.value),
+);
+const listedBusinesses = computed(() => {
+    const miles = businessMiles.value;
+
+    return businessLayer.businesses.value
+        .filter(
+            (business) =>
+                businessRule.value === null ||
+                business.flags.some((flag) => flag.rule === businessRule.value),
+        )
+        .sort((a, b) =>
+            miles
+                ? (miles.get(a.id) ?? Infinity) - (miles.get(b.id) ?? Infinity)
+                : b.flags.length - a.flags.length ||
+                  b.votes_count - a.votes_count ||
+                  a.name.localeCompare(b.name),
+        );
+});
+const selectedBusiness = computed(
+    () =>
+        businessLayer.businesses.value.find(
+            (business) => business.id === selectedBusinessId.value,
+        ) ?? null,
+);
+const businessNeighbors = computed(() => {
+    const picked = selectedBusiness.value;
+    const spot = (business: {
+        latitude: number | null;
+        longitude: number | null;
+    }) => `${business.latitude?.toFixed(5)},${business.longitude?.toFixed(5)}`;
+
+    return picked
+        ? businessLayer.businesses.value.filter(
+              (business) =>
+                  business.id !== picked.id && spot(business) === spot(picked),
+          )
+        : [];
+});
+
+/** Select a flagged business; `focus` also flies the map to it, for picks made in the list. */
+function selectBusiness(id: number | null, focus = false) {
+    selectedBusinessId.value = id;
+
+    if (id === null) {
+        return;
+    }
+
+    selectedId.value = null;
+    hoveredId.value = null;
+
+    const business = businessLayer.businesses.value.find(
+        (candidate) => candidate.id === id,
+    );
+    const map = mapView.value?.leaflet();
+
+    // Keep the zoom, so the list of what is in view doesn't shrink to one street.
+    if (
+        focus &&
+        map &&
+        business?.latitude != null &&
+        business.longitude != null &&
+        !map.getBounds().contains([business.latitude, business.longitude])
+    ) {
+        map.panTo([business.latitude, business.longitude]);
+    }
+}
 
 const expanded = ref(false);
 const scrollLock = useScrollLock(
@@ -405,14 +517,28 @@ function showDetails() {
     );
 }
 
-const panel = ref<'places' | 'activity'>('places');
-const tabs = computed(() => [
-    { value: 'places' as const, label: 'Places', count: visible.value.length },
+type Panel = 'places' | 'businesses' | 'activity' | 'overview';
+
+const panel = ref<Panel>('places');
+const tabs = computed<{ value: Panel; label: string; count?: number }[]>(() => [
+    { value: 'places', label: 'Places', count: listed.value.length },
     {
-        value: 'activity' as const,
-        label: 'Live activity',
-        count: props.activity.length,
+        value: 'businesses',
+        label: 'Businesses',
+        count: layers.value.businesses
+            ? listedBusinesses.value.length
+            : undefined,
     },
+    ...(isAdmin.value
+        ? [
+              {
+                  value: 'activity' as const,
+                  label: 'Activity',
+                  count: props.activity.length,
+              },
+          ]
+        : []),
+    { value: 'overview', label: 'Overview' },
 ]);
 
 const inProgress = computed(() =>
@@ -430,8 +556,16 @@ let timelineLoadedAt = 0;
 
 const online = useOnline();
 const failures = ref(0);
+/** A deploy changed the app since this page loaded, so refreshes can no longer update it. */
+const outdated = ref(false);
 const connection = computed(() =>
-    !online.value ? 'offline' : failures.value > 0 ? 'retrying' : 'live',
+    outdated.value
+        ? 'outdated'
+        : !online.value
+          ? 'offline'
+          : failures.value > 0
+            ? 'retrying'
+            : 'live',
 );
 
 // When the last refresh started, so a slow one isn't stacked on; cleared when it ends.
@@ -439,6 +573,7 @@ let pollingSince = 0;
 
 function refresh() {
     if (
+        outdated.value ||
         visibility.value === 'hidden' ||
         !online.value ||
         (pollingSince && Date.now() - pollingSince < 20000)
@@ -497,10 +632,36 @@ watch(isAdmin, (admin) => (admin ? poll.resume() : poll.pause()), {
 });
 
 watch(visibility, (state, before) => {
-    if (isAdmin.value && state === 'visible' && before === 'hidden') {
+    // Pick up a new version while nobody is looking, so the map is live again on their return.
+    if (outdated.value && state === 'hidden') {
+        reloadPage();
+    } else if (isAdmin.value && state === 'visible' && before === 'hidden') {
         refresh();
     }
 });
+
+function reloadPage() {
+    window.location.reload();
+}
+
+// After a deploy a refresh comes back as a version change, which Inertia only reloads for visits
+// the member starts, never for background ones, so the map would stay frozen while looking live.
+// Stop refreshing, then reload straight away if they are following live, or else when they leave
+// the tab or press Reload.
+onUnmounted(
+    router.on('location', (event) => {
+        if (!event.detail.versionChange) {
+            return;
+        }
+
+        outdated.value = true;
+        poll.pause();
+
+        if (follow.value) {
+            reloadPage();
+        }
+    }),
+);
 
 watch(online, (now, before) => {
     if (isAdmin.value && now && !before) {
@@ -618,6 +779,7 @@ watch(
                 :now="now"
                 :busy="inProgress"
                 @retry="refresh"
+                @reload="reloadPage"
             />
         </div>
 
@@ -625,6 +787,15 @@ watch(
 
         <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
             <div class="min-w-0 space-y-3">
+                <MapNearMe
+                    v-model:radius="nearRadius"
+                    :origin="origin"
+                    :status="nearStatus"
+                    @locate="nearMe.locate"
+                    @zip="nearMe.findZip"
+                    @clear="nearMe.clear"
+                />
+
                 <div
                     v-if="isAdmin && lenses.length"
                     class="flex flex-wrap items-center gap-x-3 gap-y-1.5"
@@ -683,6 +854,7 @@ watch(
                             :hovered-id="hoveredId"
                             :vector-id="lens"
                             :placing="placing !== null"
+                            :area="area"
                             @select="select"
                             @hover="(id) => (hoveredId = id)"
                             @place="placeAt"
@@ -694,6 +866,7 @@ watch(
                             :timeline="timelineOpen"
                             :expanded="expanded"
                             :reviewer="isAdmin"
+                            :fit-label="area ? 'Back to your area' : undefined"
                             @layer="(key) => (layers[key] = !layers[key])"
                             @follow="follow = !follow"
                             @timeline="openTimeline"
@@ -740,6 +913,15 @@ watch(
                                 })
                             }}
                         </p>
+
+                        <button
+                            v-else-if="expanded && connection === 'outdated'"
+                            type="button"
+                            class="absolute inset-x-0 top-4 z-10 mx-auto w-fit rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow hover:bg-primary/90"
+                            @click="reloadPage"
+                        >
+                            Aletheia was updated · Reload to keep the map live
+                        </button>
 
                         <p
                             v-else-if="
@@ -888,8 +1070,19 @@ watch(
                     @close="select(null)"
                 />
 
+                <MapBusinessDetail
+                    v-if="selectedBusiness"
+                    :business="selectedBusiness"
+                    :neighbors="businessNeighbors"
+                    :rules="screeningRules"
+                    :can-propose="canPropose"
+                    :can-analyze="isAdmin"
+                    @voted="businessLayer.reload"
+                    @select="(id) => selectBusiness(id, true)"
+                    @close="selectBusiness(null)"
+                />
+
                 <div
-                    v-if="isAdmin"
                     role="tablist"
                     aria-label="Side panel"
                     class="flex gap-1 rounded-lg bg-muted p-1 text-sm"
@@ -912,6 +1105,7 @@ watch(
                     >
                         {{ tab.label }}
                         <span
+                            v-if="tab.count !== undefined"
                             class="text-xs text-muted-foreground tabular-nums"
                             >{{ tab.count }}</span
                         >
@@ -927,18 +1121,64 @@ watch(
                     @select="(id) => select(id, true)"
                 />
 
-                <MapPlaceList
-                    v-else
-                    ref="placeList"
-                    v-model:query="query"
-                    :places="visible"
-                    :selected-id="selectedId"
-                    :hovered-id="hoveredId"
+                <MapOverview
+                    v-else-if="panel === 'overview'"
+                    :overview="overview"
                     :reviewer="isAdmin"
-                    :now="now"
-                    @select="(id) => select(id, true)"
-                    @hover="(id) => (hoveredId = id)"
                 />
+
+                <MapBusinessList
+                    v-else-if="panel === 'businesses'"
+                    v-model:rule="businessRule"
+                    :businesses="listedBusinesses"
+                    :total="businessLayer.businesses.value.length"
+                    :miles="businessMiles"
+                    :rules="screeningRules"
+                    :status="businessLayer.status.value"
+                    :loaded="businessLayer.loaded.value"
+                    :enabled="layers.businesses"
+                    :covered="businessLayer.covered.value"
+                    :truncated="businessLayer.truncated.value"
+                    :areas="businessLayer.areas.value"
+                    :selected-id="selectedBusinessId"
+                    @select="(id) => selectBusiness(id, true)"
+                    @retry="businessLayer.reload"
+                    @enable="layers.businesses = true"
+                />
+
+                <template v-else>
+                    <MapPlaceList
+                        ref="placeList"
+                        v-model:query="query"
+                        :places="listed"
+                        :miles="near?.miles"
+                        :selected-id="selectedId"
+                        :hovered-id="hoveredId"
+                        :reviewer="isAdmin"
+                        :now="now"
+                        @select="(id) => select(id, true)"
+                        @hover="(id) => (hoveredId = id)"
+                    />
+                    <p
+                        v-if="near && !listed.length && visible.length"
+                        class="rounded-xl border border-dashed p-4 text-sm text-muted-foreground"
+                    >
+                        Nothing on the map within {{ nearRadius }} mi of
+                        {{
+                            origin?.zip
+                                ? `ZIP code ${origin.zip}`
+                                : 'your location'
+                        }}.
+                        <button
+                            v-if="widerRadius"
+                            type="button"
+                            class="font-medium text-primary hover:underline"
+                            @click="nearRadius = widerRadius"
+                        >
+                            Widen to {{ widerRadius }} mi
+                        </button>
+                    </p>
+                </template>
             </aside>
         </div>
 

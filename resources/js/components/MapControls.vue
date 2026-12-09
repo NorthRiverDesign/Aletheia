@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+    Building2,
     CalendarClock,
     Crosshair,
     Flame,
@@ -20,6 +21,8 @@ const props = defineProps<{
     expanded: boolean;
     /** Reviewers get the layer, follow and timeline toggles; everyone gets fit and full screen. */
     reviewer: boolean;
+    /** What the fit button frames, when not every place. */
+    fitLabel?: string;
 }>();
 
 const emit = defineEmits<{
@@ -105,8 +108,25 @@ const idle = 'bg-background/95 text-muted-foreground hover:text-foreground';
         </template>
         <button
             type="button"
-            title="Show all places"
-            aria-label="Show all places"
+            title="Flagged businesses"
+            aria-label="Flagged businesses"
+            :aria-pressed="props.layers.businesses"
+            :class="
+                cn(
+                    button,
+                    props.layers.businesses
+                        ? 'border-violet-600 bg-violet-600 text-white'
+                        : idle,
+                )
+            "
+            @click="emit('layer', 'businesses')"
+        >
+            <Building2 class="size-4" />
+        </button>
+        <button
+            type="button"
+            :title="props.fitLabel ?? 'Show all places'"
+            :aria-label="props.fitLabel ?? 'Show all places'"
             :class="cn(button, idle)"
             @click="emit('fit')"
         >

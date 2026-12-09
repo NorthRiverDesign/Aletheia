@@ -12,11 +12,11 @@ test('page views are limited per member', function () {
     config(['security.throttle.reads_per_minute' => 2]);
     $member = User::factory()->create();
 
-    $this->actingAs($member)->get(route('dashboard'))->assertOk();
-    $this->actingAs($member)->get(route('dashboard'))->assertOk();
-    $this->actingAs($member)->get(route('dashboard'))->assertTooManyRequests();
+    $this->actingAs($member)->get(route('map'))->assertOk();
+    $this->actingAs($member)->get(route('map'))->assertOk();
+    $this->actingAs($member)->get(route('map'))->assertTooManyRequests();
 
-    $this->actingAs(User::factory()->create())->get(route('dashboard'))->assertOk();
+    $this->actingAs(User::factory()->create())->get(route('map'))->assertOk();
 });
 
 test('a limit of zero turns it off', function () {
@@ -24,7 +24,7 @@ test('a limit of zero turns it off', function () {
     $member = User::factory()->create();
 
     foreach (range(1, 3) as $attempt) {
-        $this->actingAs($member)->get(route('dashboard'))->assertOk();
+        $this->actingAs($member)->get(route('map'))->assertOk();
     }
 });
 
@@ -43,9 +43,9 @@ test('password reset emails are limited per IP address', function () {
     $this->post(route('password.email'), ['email' => 'b@example.com'])->assertTooManyRequests();
 });
 
-test('suggestions are limited per member, but not for admins', function () {
+test('suggestions are limited per contributor, but not for admins', function () {
     config(['security.throttle.suggestions_per_hour' => 1]);
-    $member = User::factory()->create();
+    $member = User::factory()->contributor()->create();
     $admin = User::factory()->admin()->create();
 
     $this->actingAs($member)->post(route('targets.store'), targetPayload())->assertRedirect();
@@ -59,7 +59,7 @@ test('suggestions are limited per member, but not for admins', function () {
 
 test('a throttled form submission goes back with a toast', function () {
     config(['security.throttle.writes_per_minute' => 1]);
-    $member = User::factory()->create();
+    $member = User::factory()->contributor()->create();
 
     $this->actingAs($member)->post(route('targets.store'), targetPayload());
 

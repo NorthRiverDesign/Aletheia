@@ -9,23 +9,23 @@ import {
 } from '@lucide/vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import { Button } from '@/components/ui/button';
-import { dashboard, home, login, register } from '@/routes';
+import { home, login, register } from '@/routes';
 
 const name = usePage().props.name;
 
 const steps = [
     {
         icon: Crosshair,
-        title: 'Suggest vectors',
+        title: 'Upvote vectors',
         description:
-            'Describe a fraud pattern worth checking, like billing for care that was never delivered.',
+            'Back the fraud patterns worth checking first, like billing for care that was never delivered.',
         tint: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
     },
     {
         icon: MapPin,
         title: 'Point to targets',
         description:
-            'Name the agencies, programs and places where public money is spent.',
+            'Upvote the agencies, programs, places and flagged businesses that deserve a closer look.',
         tint: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
     },
     {
@@ -66,21 +66,12 @@ const steps = [
                 {{ name }}
             </Link>
             <nav class="flex items-center gap-2">
-                <Button
-                    v-if="$page.props.auth.user"
-                    as-child
-                    class="rounded-full"
-                >
-                    <Link :href="dashboard()">Dashboard</Link>
+                <Button variant="ghost" as-child class="rounded-full">
+                    <Link :href="login()">Log in</Link>
                 </Button>
-                <template v-else>
-                    <Button variant="ghost" as-child class="rounded-full">
-                        <Link :href="login()">Log in</Link>
-                    </Button>
-                    <Button as-child class="rounded-full">
-                        <Link :href="register()">Sign up</Link>
-                    </Button>
-                </template>
+                <Button as-child class="rounded-full">
+                    <Link :href="register()">Sign up</Link>
+                </Button>
             </nav>
         </header>
 
@@ -99,42 +90,30 @@ const steps = [
                 Bring the truth about public spending to light.
             </h1>
             <p class="mt-6 max-w-2xl text-lg text-pretty text-muted-foreground">
-                Find fraud in public spending together. Suggest the patterns
-                worth checking and the places to look, upvote what matters most,
-                and turn them into scored leads for careful human review.
+                Find fraud in public spending together. Upvote the patterns
+                worth checking and the places to look, and trusted contributors
+                and reviewers turn them into scored leads for careful human
+                review.
             </p>
             <div class="mt-10 flex flex-wrap justify-center gap-3">
                 <Button
-                    v-if="$page.props.auth.user"
                     as-child
                     size="lg"
                     class="h-12 rounded-full px-7 text-base shadow-lg shadow-primary/25"
                 >
-                    <Link :href="dashboard()">
-                        Open your dashboard
+                    <Link :href="register()">
+                        Get started
                         <ArrowRight />
                     </Link>
                 </Button>
-                <template v-else>
-                    <Button
-                        as-child
-                        size="lg"
-                        class="h-12 rounded-full px-7 text-base shadow-lg shadow-primary/25"
-                    >
-                        <Link :href="register()">
-                            Get started
-                            <ArrowRight />
-                        </Link>
-                    </Button>
-                    <Button
-                        as-child
-                        size="lg"
-                        variant="outline"
-                        class="h-12 rounded-full px-7 text-base"
-                    >
-                        <Link :href="login()">Log in</Link>
-                    </Button>
-                </template>
+                <Button
+                    as-child
+                    size="lg"
+                    variant="outline"
+                    class="h-12 rounded-full px-7 text-base"
+                >
+                    <Link :href="login()">Log in</Link>
+                </Button>
             </div>
 
             <section

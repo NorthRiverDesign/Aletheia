@@ -18,6 +18,8 @@ export type Vector = {
     id: number;
     title: string;
     category: Option;
+    /** Set when the pattern only applies to targets in one state. */
+    state: Option | null;
     summary: string;
     description: string;
     indicators: string[];
@@ -34,6 +36,7 @@ export type Target = {
     name: string;
     type: Option;
     region: string | null;
+    state: Option | null;
     description: string | null;
     website: string | null;
     latitude: number | null;
@@ -60,6 +63,8 @@ export type MapPlace = {
     name: string;
     type: Option;
     region: string | null;
+    /** Postal code, e.g. MI. */
+    state: string | null;
     latitude: number | null;
     longitude: number | null;
     votes_count: number;
@@ -185,6 +190,8 @@ export type ReferenceSource = {
     title: string;
     url: string;
     description: string | null;
+    /** Set on catalog datasets that only apply to targets in one state. */
+    state: Option | null;
     origin: Option<'catalog' | 'member' | 'analysis'>;
     verified: boolean;
     analysis_id: number | null;
@@ -195,6 +202,8 @@ export type PickerOption = {
     id: number;
     label: string;
     votes_count: number;
+    /** Postal code of the vector's or target's state; null for national vectors. */
+    state: string | null;
 };
 
 export type ProposalAbilities = {
@@ -224,6 +233,7 @@ export type Member = {
     name: string;
     email: string;
     is_admin: boolean;
+    is_contributor: boolean;
     email_verified: boolean;
     banned_at: string | null;
     ban_reason: string | null;
@@ -232,6 +242,7 @@ export type Member = {
     votes_count: number;
     created_at: string | null;
     can_ban: boolean;
+    can_manage_contributor: boolean;
 };
 
 export type BannedEmailDomain = {
@@ -240,4 +251,100 @@ export type BannedEmailDomain = {
     reason: string | null;
     banned_by: string | null;
     created_at: string | null;
+};
+
+/** The map's Overview tab. Counts that are null are for reviewers only. */
+export type PlatformOverview = {
+    stats: {
+        vectors: number;
+        targets: number;
+        proposals: number;
+        pending_findings: number | null;
+        high_risk_findings: number | null;
+    };
+    live: {
+        places: number;
+        searches: number | null;
+        searched_places: number | null;
+        new_leads: number | null;
+    };
+    proposedVectors: Vector[];
+    proposedTargets: Target[];
+    /** Flagged businesses members most want looked into. */
+    wantedBusinesses: MapBusiness[];
+    topFindings: Finding[];
+    recentAnalyses: Analysis[];
+};
+
+/** A screening rule, with what the map says about it. */
+export type ScreeningRuleDetail = {
+    value: string;
+    label: string;
+    explanation: string;
+    /** The catalog vector an analysis of a flagged business checks. */
+    vector: string;
+};
+
+export type BusinessFlag = {
+    rule: string;
+    /** The numbers behind the flag, as sentences. */
+    facts: string[];
+};
+
+/** A business that matched a screening rule. Money is in whole cents. */
+export type MapBusiness = {
+    id: number;
+    name: string;
+    address: string;
+    city: string | null;
+    state: string;
+    zip5: string | null;
+    latitude: number | null;
+    longitude: number | null;
+    flags: BusinessFlag[];
+    ppp_cents: number;
+    ppp_loans: number;
+    federal_cents: number;
+    votes_count: number;
+    has_voted: boolean;
+    target_id: number | null;
+    screened_at: string;
+};
+
+export type ScreenedAreaSummary = {
+    name: string;
+    state: string;
+    businesses_checked: number;
+    flagged: number;
+    screened_at: string;
+};
+
+/** The flagged businesses in a map view, and whether the view was screened at all. */
+export type BusinessView = {
+    businesses: MapBusiness[];
+    truncated: boolean;
+    covered: boolean;
+    areas: ScreenedAreaSummary[];
+};
+
+export type PppLoanRecord = {
+    loan: string;
+    draw: 'first' | 'second';
+    amount_cents: number;
+    jobs: number | null;
+    approved: string;
+    lender: string;
+    forgiven_cents: number | null;
+    naics: string | null;
+};
+
+export type FederalRecord = {
+    recipient_id: string;
+    uei: string | null;
+    kind: 'contracts' | 'grants';
+    amount_cents: number;
+};
+
+export type BusinessProfile = MapBusiness & {
+    records: { ppp: PppLoanRecord[]; federal: FederalRecord[] };
 };

@@ -1,17 +1,20 @@
 <?php
 
 use App\Enums\ReferenceOrigin;
+use App\Enums\UsState;
 use App\Jobs\RunAnalysis;
 use App\Models\Analysis;
 use App\Models\ReferenceSource;
 use App\Models\Target;
 use App\Models\User;
 use App\Models\Vector;
+use App\Services\Analysis\AnalysisPrompt;
 use App\Services\Analysis\AnalysisResult;
 use App\Services\Analysis\FraudAnalyzer;
 use App\Services\Analysis\ReferenceLibrary;
 use App\Services\Analysis\ReferenceLink;
 use App\Services\Analysis\References;
+use Database\Seeders\MichiganCatalogSeeder;
 use Database\Seeders\ReferenceCatalogSeeder;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -201,4 +204,85 @@ test('reference links must be web links', function () {
         ->assertSessionHasErrors('url');
 
     expect(ReferenceLink::fromArray(['title' => 'X', 'url' => 'javascript:alert(1)']))->toBeNull();
+});
+
+test('state datasets reach only analyses of targets in that state', function () {
+    referenceSource(['title' => 'USAspending.gov']);
+    referenceSource(['title' => 'Michigan payment search', 'state' => UsState::Michigan]);
+    $library = app(ReferenceLibrary::class);
+    $titles = fn (array $links) => array_map(fn (ReferenceLink $link) => $link->title, $links);
+
+    $michigan = $library->for(Target::factory()->create(['state' => UsState::Michigan]));
+    $minnesota = $library->for(Target::factory()->create(['state' => UsState::Minnesota]));
+    $national = $library->for(Target::factory()->create(['state' => null]));
+
+    expect($titles($michigan->global))->toBe(['USAspending.gov'])
+        ->and($titles($michigan->regional))->toBe(['Michigan payment search'])
+        ->and($minnesota->regional)->toBe([])
+        ->and($national->regional)->toBe([])
+        ->and($titles($minnesota->global))->toBe(['USAspending.gov']);
+});
+
+test('a state\'s list is cached until one of its datasets changes', function () {
+    referenceSource(['state' => UsState::Michigan]);
+    $library = app(ReferenceLibrary::class);
+
+    expect($library->forState(UsState::Michigan))->toHaveCount(1);
+
+    DB::enableQueryLog();
+    $library->forState(UsState::Michigan);
+    expect(DB::getQueryLog())->toBe([]);
+    DB::disableQueryLog();
+
+    referenceSource(['state' => UsState::Michigan]);
+
+    expect($library->forState(UsState::Michigan))->toHaveCount(2);
+});
+
+test('state datasets go into the target\'s prompt, not the shared system prompt', function () {
+    $vector = Vector::factory()->create();
+    $link = new ReferenceLink('Michigan payment search', 'https://sigmai.michigan.gov/payments');
+    $references = new References(regional: [$link]);
+
+    $michigan = AnalysisPrompt::user($vector, Target::factory()->create(['state' => UsState::Michigan]), $references, true);
+    $minnesota = AnalysisPrompt::user($vector, Target::factory()->create(['state' => UsState::Minnesota]), References::none(), true);
+
+    expect($michigan)->toContain('State: Michigan')
+        ->toContain('Public datasets for Michigan')
+        ->toContain('https://sigmai.michigan.gov/payments')
+        ->and($minnesota)->toContain('State: Minnesota')
+        ->not->toContain('Public datasets for')
+        ->and(AnalysisPrompt::system([]))->not->toContain('sigmai.michigan.gov');
+});
+
+test('the Michigan catalog seeder is idempotent and only reaches Michigan targets', function () {
+    $library = app(ReferenceLibrary::class);
+    expect($library->forState(UsState::Michigan))->toBe([]);
+
+    $this->seed(MichiganCatalogSeeder::class);
+    $this->seed(MichiganCatalogSeeder::class);
+
+    expect(ReferenceSource::where('state', UsState::Michigan)->count())->toBe(count(MichiganCatalogSeeder::sources()))
+        ->and(Vector::where('state', UsState::Michigan)->count())->toBe(count(MichiganCatalogSeeder::vectors()))
+        ->and($library->forState(UsState::Michigan))->toHaveCount(count(MichiganCatalogSeeder::sources()))
+        ->and($library->global())->toBe([]);
+});
+
+test('admins can add a dataset for one state, but not to a target\'s own list', function () {
+    $admin = User::factory()->admin()->create();
+
+    $this->actingAs($admin)
+        ->post(route('reference-sources.store'), ['title' => 'Payment search', 'url' => 'https://payments.example.gov', 'state' => 'MI'])
+        ->assertSessionHasNoErrors();
+
+    expect(ReferenceSource::sole()->state)->toBe(UsState::Michigan);
+
+    $this->actingAs($admin)
+        ->post(route('reference-sources.store'), [
+            'target_id' => Target::factory()->create()->id,
+            'title' => 'City checkbook',
+            'url' => 'https://checkbook.example.gov',
+            'state' => 'MI',
+        ])
+        ->assertSessionHasErrors('state');
 });

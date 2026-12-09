@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Form } from '@inertiajs/vue3';
 import { Sparkles } from '@lucide/vue';
+import { computed } from 'vue';
 import AnalysisController from '@/actions/App/Http/Controllers/AnalysisController';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -19,9 +20,22 @@ const props = defineProps<{
     targets?: PickerOption[];
     vectorId?: number;
     targetId?: number;
+    /** The pinned target's state, so vectors meant for other states are left out. */
+    targetState?: string | null;
     stay?: boolean;
     compact?: boolean;
 }>();
+
+// Only a pinned target narrows the vectors. Narrowing as a target is picked would drop a vector
+// already chosen and quietly run them all; the server explains a mismatched pair instead.
+const vectorChoices = computed(() =>
+    (props.vectors ?? []).filter(
+        (vector) =>
+            !props.targetId ||
+            vector.state === null ||
+            vector.state === (props.targetState ?? null),
+    ),
+);
 </script>
 
 <template>
@@ -77,7 +91,7 @@ const props = defineProps<{
             >
                 <option value="">All active vectors</option>
                 <option
-                    v-for="vector in props.vectors ?? []"
+                    v-for="vector in vectorChoices"
                     :key="vector.id"
                     :value="vector.id"
                 >

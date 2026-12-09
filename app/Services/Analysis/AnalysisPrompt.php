@@ -56,9 +56,9 @@ final class AnalysisPrompt
     }
 
     /**
-     * @param  list<ReferenceLink>  $known  Datasets already found for this target.
+     * The target's own datasets and its state's go here rather than in the shared system prompt.
      */
-    public static function user(Vector $vector, Target $target, array $known, bool $webSearch): string
+    public static function user(Vector $vector, Target $target, References $references, bool $webSearch): string
     {
         $lines = [
             '# Fraud vector: '.$vector->title,
@@ -81,6 +81,10 @@ final class AnalysisPrompt
             $lines[] = 'Region: '.$target->region;
         }
 
+        if ($target->state !== null) {
+            $lines[] = 'State: '.$target->state->label();
+        }
+
         if (filled($target->website)) {
             $lines[] = 'Website: '.$target->website;
         }
@@ -90,11 +94,13 @@ final class AnalysisPrompt
             $lines[] = (string) $target->description;
         }
 
-        if ($known !== []) {
+        if ($references->target !== []) {
             $lines[] = '';
             $lines[] = 'Known public data sources for this target, from earlier analyses. Start here instead of searching for them:';
-            array_push($lines, ...self::links($known));
+            array_push($lines, ...self::links($references->target));
         }
+
+        array_push($lines, ...self::regional($target, $references));
 
         $lines[] = '';
         $lines[] = $webSearch
@@ -103,6 +109,24 @@ final class AnalysisPrompt
         $lines[] = 'Cross-check this vector against this target and record the leads worth a human reviewer\'s time.';
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * The section listing public datasets for the target's state, if it has any.
+     *
+     * @return list<string>
+     */
+    public static function regional(Target $target, References $references): array
+    {
+        if ($target->state === null || $references->regional === []) {
+            return [];
+        }
+
+        return [
+            '',
+            'Public datasets for '.$target->state->label().', where this target is. Use them alongside the national ones:',
+            ...self::links($references->regional),
+        ];
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ReferenceOrigin;
+use App\Enums\UsState;
 use App\Services\Analysis\ReferenceLibrary;
 use App\Services\Analysis\ReferenceLink;
 use Carbon\CarbonImmutable;
@@ -13,11 +14,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * A link to a public dataset. Without a target it applies to every analysis;
- * with one it was found for, or added to, that target.
+ * A link to a public dataset. Without a target it applies to every analysis, or with a state to
+ * every analysis of a target in that state; with a target it was found for, or added to, that target.
  *
  * @property int $id
  * @property int|null $target_id
+ * @property UsState|null $state
  * @property string $title
  * @property string $url
  * @property string $url_key
@@ -30,7 +32,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['target_id', 'title', 'url', 'description', 'origin', 'added_by', 'analysis_id', 'verified_at', 'last_seen_at'])]
+#[Fillable(['target_id', 'state', 'title', 'url', 'description', 'origin', 'added_by', 'analysis_id', 'verified_at', 'last_seen_at'])]
 class ReferenceSource extends Model
 {
     /**
@@ -38,8 +40,8 @@ class ReferenceSource extends Model
      */
     protected static function booted(): void
     {
-        static::saved(fn (ReferenceSource $source) => app(ReferenceLibrary::class)->forget($source->target_id));
-        static::deleted(fn (ReferenceSource $source) => app(ReferenceLibrary::class)->forget($source->target_id));
+        static::saved(fn (ReferenceSource $source) => app(ReferenceLibrary::class)->forget($source->target_id, $source->state));
+        static::deleted(fn (ReferenceSource $source) => app(ReferenceLibrary::class)->forget($source->target_id, $source->state));
     }
 
     /**
@@ -51,6 +53,7 @@ class ReferenceSource extends Model
     {
         return [
             'origin' => ReferenceOrigin::class,
+            'state' => UsState::class,
             'verified_at' => 'datetime',
             'last_seen_at' => 'datetime',
         ];

@@ -51,7 +51,7 @@ class GrokFraudAnalyzer implements FindingVerifier, FraudAnalyzer
     {
         [$arguments, $model, $usage] = $this->callTool(
             instructions: AnalysisPrompt::system($references->global),
-            prompt: AnalysisPrompt::user($vector, $target, $references->target, $this->webSearch),
+            prompt: AnalysisPrompt::user($vector, $target, $references, $this->webSearch),
             tool: [
                 'name' => AnalysisPrompt::TOOL_NAME,
                 'description' => 'Record the overall assessment, the scored leads for manual review, and new reference sources. Call this once, at the end.',
@@ -68,7 +68,7 @@ class GrokFraudAnalyzer implements FindingVerifier, FraudAnalyzer
     {
         [$arguments, $model, $usage] = $this->callTool(
             instructions: VerificationPrompt::system($references->global),
-            prompt: VerificationPrompt::user($finding, $references->target, $this->webSearch),
+            prompt: VerificationPrompt::user($finding, $references, $this->webSearch),
             tool: [
                 'name' => VerificationPrompt::TOOL_NAME,
                 'description' => 'Record the verdict, the claims checked, and the errors found in the lead. Call this once, at the end.',

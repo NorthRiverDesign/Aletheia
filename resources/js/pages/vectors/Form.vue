@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import VectorController from '@/actions/App/Http/Controllers/VectorController';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import StateSelect from '@/components/StateSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -21,6 +22,7 @@ defineOptions({
 const props = defineProps<{
     vector: Vector | null;
     categories: Option[];
+    states: Option[];
 }>();
 
 const isAdmin = computed(() => usePage().props.auth.user.is_admin);
@@ -79,6 +81,15 @@ const action = computed(() =>
                 </NativeSelect>
                 <InputError :message="errors.category" />
             </div>
+
+            <StateSelect
+                id="state"
+                :states="states"
+                :default-value="vector?.state?.value"
+                empty-label="Every state"
+                hint="Choose a state only when the pattern depends on its laws or programs. Then it is only run against targets there."
+                :error="errors.state"
+            />
 
             <div class="grid gap-2">
                 <Label for="summary">Summary</Label>

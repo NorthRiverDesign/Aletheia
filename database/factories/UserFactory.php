@@ -57,6 +57,16 @@ class UserFactory extends Factory
     }
 
     /**
+     * Indicate that the user may propose vectors and targets.
+     */
+    public function contributor(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'is_contributor' => true,
+        ]);
+    }
+
+    /**
      * Indicate that the user has been suspended.
      */
     public function banned(?string $reason = null): static

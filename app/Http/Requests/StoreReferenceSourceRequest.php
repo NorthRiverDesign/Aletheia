@@ -2,10 +2,12 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\UsState;
 use App\Models\ReferenceSource;
 use App\Services\Analysis\ReferenceLink;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class StoreReferenceSourceRequest extends FormRequest
@@ -19,6 +21,8 @@ class StoreReferenceSourceRequest extends FormRequest
     {
         return [
             'target_id' => ['nullable', 'integer', 'exists:targets,id'],
+            // A state narrows a catalog entry; a target's own links already belong to it.
+            'state' => ['nullable', Rule::enum(UsState::class), 'prohibits:target_id'],
             'title' => ['required', 'string', 'max:255'],
             'url' => ['required', 'url:http,https', 'max:500'],
             'description' => ['nullable', 'string', 'max:1000'],

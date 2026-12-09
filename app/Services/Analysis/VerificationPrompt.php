@@ -68,9 +68,9 @@ final class VerificationPrompt
     }
 
     /**
-     * @param  list<ReferenceLink>  $known  Datasets already found for the finding's target.
+     * The target's own datasets and its state's go here rather than in the shared system prompt.
      */
-    public static function user(Finding $finding, array $known, bool $webAccess): string
+    public static function user(Finding $finding, References $references, bool $webAccess): string
     {
         $vector = $finding->vector;
         $target = $finding->target;
@@ -108,15 +108,21 @@ final class VerificationPrompt
             $lines[] = 'Region: '.$target->region;
         }
 
+        if ($target->state !== null) {
+            $lines[] = 'State: '.$target->state->label();
+        }
+
         if (filled($target->website)) {
             $lines[] = 'Website: '.$target->website;
         }
 
-        if ($known !== []) {
+        if ($references->target !== []) {
             $lines[] = '';
             $lines[] = 'Known public data sources for this target:';
-            array_push($lines, ...AnalysisPrompt::links($known));
+            array_push($lines, ...AnalysisPrompt::links($references->target));
         }
+
+        array_push($lines, ...AnalysisPrompt::regional($target, $references));
 
         $lines[] = '';
         $lines[] = $webAccess
