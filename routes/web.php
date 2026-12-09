@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\AnalysisController;
 use App\Http\Controllers\BannedEmailDomainController;
+use App\Http\Controllers\BusinessController;
+use App\Http\Controllers\BusinessMapController;
 use App\Http\Controllers\FindingController;
 use App\Http\Controllers\MapController;
 use App\Http\Controllers\MemberController;
@@ -25,6 +27,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->where('zip', '[0-9]{5}')
         ->middleware('throttle:30,1')
         ->name('map.zip');
+    Route::get('map/businesses', BusinessMapController::class)->name('map.businesses');
+
+    Route::get('businesses/{business}', [BusinessController::class, 'show'])->name('businesses.show');
+    Route::post('businesses/{business}/investigate', [BusinessController::class, 'investigate'])
+        ->middleware('throttle:30,1')
+        ->name('businesses.investigate');
 
     Route::resource('vectors', VectorController::class);
     Route::patch('vectors/{vector}/status', [VectorController::class, 'updateStatus'])->name('vectors.status');

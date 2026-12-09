@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\AnalysisStatus;
 use App\Enums\FindingStatus;
 use App\Enums\ProposalStatus;
+use App\Enums\ScreeningRule;
 use App\Http\Controllers\Concerns\ProvidesAnalysisOptions;
 use App\Models\Analysis;
 use App\Models\Finding;
@@ -84,6 +85,7 @@ class MapController extends Controller
             'vectors' => fn () => $request->user()->can('create', Analysis::class) ? $this->vectorOptions() : [],
             // Only sent when the timeline is opened.
             'timeline' => Inertia::optional(fn () => $isReviewer ? $this->timeline() : null),
+            'screeningRules' => ScreeningRule::details(),
             'overview' => Inertia::defer(fn () => $overview->for($request->user(), $request)),
         ]);
     }

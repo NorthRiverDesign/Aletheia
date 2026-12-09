@@ -24,6 +24,8 @@ export type MapLayers = {
     areas: boolean;
     links: boolean;
     heat: boolean;
+    /** Drawn by the page's business layer, not here. */
+    businesses: boolean;
 };
 
 const props = defineProps<{
@@ -884,7 +886,10 @@ function ping(id: number, color: string) {
     timers.add(timer);
 }
 
-defineExpose({ fit, focus, ping });
+/** The Leaflet map itself, for layers kept outside this component. */
+const leaflet = () => map;
+
+defineExpose({ fit, focus, ping, leaflet });
 
 onMounted(() => {
     map = createMap(container.value!);

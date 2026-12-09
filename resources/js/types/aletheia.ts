@@ -271,3 +271,74 @@ export type PlatformOverview = {
     topFindings: Finding[];
     recentAnalyses: Analysis[];
 };
+
+/** A screening rule, with what the map says about it. */
+export type ScreeningRuleDetail = {
+    value: string;
+    label: string;
+    explanation: string;
+    /** The catalog vector an analysis of a flagged business checks. */
+    vector: string;
+};
+
+export type BusinessFlag = {
+    rule: string;
+    /** The numbers behind the flag, as sentences. */
+    facts: string[];
+};
+
+/** A business that matched a screening rule. Money is in whole cents. */
+export type MapBusiness = {
+    id: number;
+    name: string;
+    address: string;
+    city: string | null;
+    state: string;
+    zip5: string | null;
+    latitude: number | null;
+    longitude: number | null;
+    flags: BusinessFlag[];
+    ppp_cents: number;
+    ppp_loans: number;
+    federal_cents: number;
+    target_id: number | null;
+    screened_at: string;
+};
+
+export type ScreenedAreaSummary = {
+    name: string;
+    state: string;
+    businesses_checked: number;
+    flagged: number;
+    screened_at: string;
+};
+
+/** The flagged businesses in a map view, and whether the view was screened at all. */
+export type BusinessView = {
+    businesses: MapBusiness[];
+    truncated: boolean;
+    covered: boolean;
+    areas: ScreenedAreaSummary[];
+};
+
+export type PppLoanRecord = {
+    loan: string;
+    draw: 'first' | 'second';
+    amount_cents: number;
+    jobs: number | null;
+    approved: string;
+    lender: string;
+    forgiven_cents: number | null;
+    naics: string | null;
+};
+
+export type FederalRecord = {
+    recipient_id: string;
+    uei: string | null;
+    kind: 'contracts' | 'grants';
+    amount_cents: number;
+};
+
+export type BusinessProfile = MapBusiness & {
+    records: { ppp: PppLoanRecord[]; federal: FederalRecord[] };
+};

@@ -204,8 +204,8 @@ export function useNearMe() {
         }
     });
 
-    /** The places within the radius, nearest first, with their distances in miles. */
-    function nearby<T extends Located>(places: T[]) {
+    /** Miles from the origin to each place that has a location, or null with no origin. */
+    function distances<T extends Located>(places: T[]) {
         if (!origin.value) {
             return null;
         }
@@ -214,18 +214,29 @@ export function useNearMe() {
         const miles = new Map<number, number>();
 
         for (const place of places) {
-            if (place.latitude === null || place.longitude === null) {
-                continue;
-            }
-
-            const distance =
-                center.distanceTo([place.latitude, place.longitude]) /
-                METERS_PER_MILE;
-
-            if (distance <= radius.value) {
-                miles.set(place.id, distance);
+            if (place.latitude !== null && place.longitude !== null) {
+                miles.set(
+                    place.id,
+                    center.distanceTo([place.latitude, place.longitude]) /
+                        METERS_PER_MILE,
+                );
             }
         }
+
+        return miles;
+    }
+
+    /** The places within the radius, nearest first, with their distances in miles. */
+    function nearby<T extends Located>(places: T[]) {
+        const all = distances(places);
+
+        if (!all) {
+            return null;
+        }
+
+        const miles = new Map(
+            [...all].filter(([, distance]) => distance <= radius.value),
+        );
 
         return {
             places: places
@@ -243,6 +254,7 @@ export function useNearMe() {
         findZip,
         clear,
         nearby,
+        distances,
         meters: () => radius.value * METERS_PER_MILE,
     };
 }

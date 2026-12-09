@@ -13,6 +13,8 @@ import {
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
 import MapActivityFeed from '@/components/MapActivityFeed.vue';
+import MapBusinessDetail from '@/components/MapBusinessDetail.vue';
+import MapBusinessList from '@/components/MapBusinessList.vue';
 import MapControls from '@/components/MapControls.vue';
 import MapFilterCards from '@/components/MapFilterCards.vue';
 import MapLegend from '@/components/MapLegend.vue';
@@ -28,6 +30,7 @@ import RiskScore from '@/components/RiskScore.vue';
 import TargetMap from '@/components/TargetMap.vue';
 import type { MapLayers } from '@/components/TargetMap.vue';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useBusinessLayer } from '@/composables/useBusinessLayer';
 import { useMapReplay } from '@/composables/useMapReplay';
 import { radii, useNearMe } from '@/composables/useNearMe';
 import { riskColor, vectorColor } from '@/lib/leaflet';
@@ -47,6 +50,7 @@ import type {
     MapHistory,
     PickerOption,
     PlatformOverview,
+    ScreeningRuleDetail,
 } from '@/types';
 
 defineOptions({
@@ -66,6 +70,7 @@ const props = defineProps<{
     timeline?: MapHistory | null;
     /** Deferred: loads after the map. */
     overview?: PlatformOverview;
+    screeningRules: ScreeningRuleDetail[];
 }>();
 
 const isAdmin = computed(() => usePage().props.auth.user.is_admin);
@@ -261,6 +266,8 @@ const widerRadius = computed(() =>
 );
 
 const selectedId = ref<number | null>(null);
+/** A flagged business picked on the map; picking one clears the place, and the other way round. */
+const selectedBusinessId = ref<number | null>(null);
 // Live data for the details panel; the map card follows the replay.
 const selected = computed(
     () => props.places.find((place) => place.id === selectedId.value) ?? null,
@@ -313,6 +320,7 @@ function placeAt(latitude: number, longitude: number) {
 /** Select a place; `focus` also flies the map to it, for picks made outside the map. */
 function select(id: number | null, focus = false) {
     selectedId.value = id;
+    selectedBusinessId.value = null;
 
     if (id === null) {
         // Touch screens never fire mouseleave, so clear the hover a tap left behind.
@@ -349,10 +357,87 @@ watch(visible, (places) => {
 
 const layers = useLocalStorage<MapLayers>(
     'aletheia.map.layers',
-    { areas: true, links: true, heat: false },
+    { areas: true, links: true, heat: false, businesses: true },
     { mergeDefaults: true },
 );
 const follow = useLocalStorage('aletheia.map.follow', false);
+
+// Flagged businesses in view, refetched as the map moves; their list follows the member's area.
+const businessRule = ref<string | null>(null);
+const businessLayer = useBusinessLayer({
+    map: () => mapView.value?.leaflet() ?? null,
+    enabled: computed(() => layers.value.businesses),
+    rule: businessRule,
+    selectedId: selectedBusinessId,
+    onSelect: (id) => selectBusiness(id),
+});
+const businessMiles = computed(() =>
+    nearMe.distances(businessLayer.businesses.value),
+);
+const listedBusinesses = computed(() => {
+    const miles = businessMiles.value;
+
+    return businessLayer.businesses.value
+        .filter(
+            (business) =>
+                businessRule.value === null ||
+                business.flags.some((flag) => flag.rule === businessRule.value),
+        )
+        .sort((a, b) =>
+            miles
+                ? (miles.get(a.id) ?? Infinity) - (miles.get(b.id) ?? Infinity)
+                : b.flags.length - a.flags.length ||
+                  a.name.localeCompare(b.name),
+        );
+});
+const selectedBusiness = computed(
+    () =>
+        businessLayer.businesses.value.find(
+            (business) => business.id === selectedBusinessId.value,
+        ) ?? null,
+);
+const businessNeighbors = computed(() => {
+    const picked = selectedBusiness.value;
+    const spot = (business: {
+        latitude: number | null;
+        longitude: number | null;
+    }) => `${business.latitude?.toFixed(5)},${business.longitude?.toFixed(5)}`;
+
+    return picked
+        ? businessLayer.businesses.value.filter(
+              (business) =>
+                  business.id !== picked.id && spot(business) === spot(picked),
+          )
+        : [];
+});
+
+/** Select a flagged business; `focus` also flies the map to it, for picks made in the list. */
+function selectBusiness(id: number | null, focus = false) {
+    selectedBusinessId.value = id;
+
+    if (id === null) {
+        return;
+    }
+
+    selectedId.value = null;
+    hoveredId.value = null;
+
+    const business = businessLayer.businesses.value.find(
+        (candidate) => candidate.id === id,
+    );
+    const map = mapView.value?.leaflet();
+
+    // Keep the zoom, so the list of what is in view doesn't shrink to one street.
+    if (
+        focus &&
+        map &&
+        business?.latitude != null &&
+        business.longitude != null &&
+        !map.getBounds().contains([business.latitude, business.longitude])
+    ) {
+        map.panTo([business.latitude, business.longitude]);
+    }
+}
 
 const expanded = ref(false);
 const scrollLock = useScrollLock(
@@ -430,11 +515,18 @@ function showDetails() {
     );
 }
 
-type Panel = 'places' | 'activity' | 'overview';
+type Panel = 'places' | 'businesses' | 'activity' | 'overview';
 
 const panel = ref<Panel>('places');
 const tabs = computed<{ value: Panel; label: string; count?: number }[]>(() => [
     { value: 'places', label: 'Places', count: listed.value.length },
+    {
+        value: 'businesses',
+        label: 'Businesses',
+        count: layers.value.businesses
+            ? listedBusinesses.value.length
+            : undefined,
+    },
     ...(isAdmin.value
         ? [
               {
@@ -976,6 +1068,16 @@ watch(
                     @close="select(null)"
                 />
 
+                <MapBusinessDetail
+                    v-if="selectedBusiness"
+                    :business="selectedBusiness"
+                    :neighbors="businessNeighbors"
+                    :rules="screeningRules"
+                    :reviewer="isAdmin"
+                    @select="(id) => selectBusiness(id, true)"
+                    @close="selectBusiness(null)"
+                />
+
                 <div
                     role="tablist"
                     aria-label="Side panel"
@@ -1019,6 +1121,25 @@ watch(
                     v-else-if="panel === 'overview'"
                     :overview="overview"
                     :reviewer="isAdmin"
+                />
+
+                <MapBusinessList
+                    v-else-if="panel === 'businesses'"
+                    v-model:rule="businessRule"
+                    :businesses="listedBusinesses"
+                    :total="businessLayer.businesses.value.length"
+                    :miles="businessMiles"
+                    :rules="screeningRules"
+                    :status="businessLayer.status.value"
+                    :loaded="businessLayer.loaded.value"
+                    :enabled="layers.businesses"
+                    :covered="businessLayer.covered.value"
+                    :truncated="businessLayer.truncated.value"
+                    :areas="businessLayer.areas.value"
+                    :selected-id="selectedBusinessId"
+                    @select="(id) => selectBusiness(id, true)"
+                    @retry="businessLayer.reload"
+                    @enable="layers.businesses = true"
                 />
 
                 <template v-else>

@@ -1,0 +1,237 @@
+import { useHttp } from '@inertiajs/vue3';
+import { useDebounceFn } from '@vueuse/core';
+import { onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import type { Ref } from 'vue';
+import BusinessMapController from '@/actions/App/Http/Controllers/BusinessMapController';
+import { L } from '@/lib/leaflet';
+import type { BusinessView, MapBusiness, ScreenedAreaSummary } from '@/types';
+
+export type BusinessLayerStatus =
+    | 'idle'
+    | 'loading'
+    | 'loaded'
+    | 'throttled'
+    | 'error';
+
+/** Above connection lines, below target pins. */
+const PANE = 'mapBusinesses';
+
+const fill = (flags: number) => (flags > 1 ? '#6d28d9' : '#8b5cf6');
+
+/**
+ * Flagged businesses in the map view, drawn as their own layer and refetched as the view moves.
+ * The server only stores businesses that matched a rule, so every pin is a pattern to check.
+ */
+export function useBusinessLayer(options: {
+    map: () => L.Map | null;
+    enabled: Ref<boolean>;
+    /** Only pins matching this rule are drawn, when set. */
+    rule: Ref<string | null>;
+    selectedId: Ref<number | null>;
+    onSelect: (id: number) => void;
+}) {
+    const businesses = shallowRef<MapBusiness[]>([]);
+    const areas = shallowRef<ScreenedAreaSummary[]>([]);
+    const covered = ref(false);
+    const truncated = ref(false);
+    const status = ref<BusinessLayerStatus>('idle');
+    /** Whether any view has loaded, so later loads keep the last answer on screen instead of a skeleton. */
+    const loaded = ref(false);
+    const http = useHttp();
+
+    let attached: L.Map | null = null;
+    let layer: L.LayerGroup | null = null;
+    let renderer: L.Renderer | null = null;
+    // Only the newest request may draw, so a slow answer for an old view can't replace a newer one.
+    let attempt = 0;
+
+    function view() {
+        const bounds = attached!.getBounds();
+        const west = Math.max(-180, bounds.getWest());
+        const east = Math.min(180, bounds.getEast());
+
+        // Zoomed out past the date line, the view wraps: ask for every longitude.
+        return {
+            south: Math.max(-90, bounds.getSouth()).toFixed(6),
+            north: Math.min(90, bounds.getNorth()).toFixed(6),
+            west: (west > east ? -180 : west).toFixed(6),
+            east: (west > east ? 180 : east).toFixed(6),
+        };
+    }
+
+    async function load() {
+        if (!attached || !options.enabled.value) {
+            return;
+        }
+
+        const run = ++attempt;
+        status.value = 'loading';
+
+        try {
+            const answer = (await http.submit(
+                BusinessMapController({ query: view() }),
+            )) as BusinessView;
+
+            if (run !== attempt) {
+                return;
+            }
+
+            businesses.value = answer.businesses;
+            areas.value = answer.areas;
+            covered.value = answer.covered;
+            truncated.value = answer.truncated;
+            status.value = 'loaded';
+            loaded.value = true;
+            draw();
+        } catch (error) {
+            if (run !== attempt) {
+                return;
+            }
+
+            const code = (error as { response?: { status?: number } }).response
+                ?.status;
+            status.value = code === 429 ? 'throttled' : 'error';
+        }
+    }
+
+    const loadSoon = useDebounceFn(load, 350);
+
+    // Business names come from public records, so tooltips are text nodes, never HTML.
+    function tooltip(members: MapBusiness[]) {
+        const content = document.createElement('div');
+        const title = document.createElement('div');
+        title.className = 'font-medium';
+        title.textContent =
+            members.length > 1
+                ? `${members.length} flagged businesses here`
+                : members[0].name;
+        content.append(title);
+
+        if (members.length > 1) {
+            const names = document.createElement('div');
+            names.textContent = members
+                .slice(0, 3)
+                .map((member) => member.name)
+                .join(', ');
+            content.append(names);
+        }
+
+        return content;
+    }
+
+    function draw() {
+        if (!attached || !layer) {
+            return;
+        }
+
+        layer.clearLayers();
+
+        if (!options.enabled.value) {
+            return;
+        }
+
+        // Businesses at the same point become one pin.
+        const points = new Map<string, MapBusiness[]>();
+
+        for (const business of businesses.value) {
+            if (
+                business.latitude === null ||
+                business.longitude === null ||
+                (options.rule.value !== null &&
+                    !business.flags.some(
+                        (flag) => flag.rule === options.rule.value,
+                    ))
+            ) {
+                continue;
+            }
+
+            const key = `${business.latitude.toFixed(5)},${business.longitude.toFixed(5)}`;
+            points.set(key, [...(points.get(key) ?? []), business]);
+        }
+
+        for (const members of points.values()) {
+            const selected = members.some(
+                (member) => member.id === options.selectedId.value,
+            );
+            const flags = Math.max(
+                ...members.map((member) => member.flags.length),
+            );
+
+            L.circleMarker([members[0].latitude!, members[0].longitude!], {
+                pane: PANE,
+                renderer: renderer!,
+                radius: members.length > 1 ? 8 : 6,
+                color: selected ? '#1e1b4b' : '#ffffff',
+                weight: selected ? 3 : 1.5,
+                fillColor: fill(flags),
+                fillOpacity: 0.9,
+                // Keep the click off the map, which would clear the selection or place a target.
+                bubblingMouseEvents: false,
+            })
+                .bindTooltip(tooltip(members), {
+                    direction: 'top',
+                    offset: [0, -6],
+                })
+                .on('click', () => options.onSelect(members[0].id))
+                .addTo(layer);
+        }
+    }
+
+    function attach(map: L.Map) {
+        attached = map;
+
+        if (!map.getPane(PANE)) {
+            map.createPane(PANE).style.zIndex = '430';
+        }
+
+        renderer = L.svg({ pane: PANE });
+        layer = L.layerGroup().addTo(map);
+        map.on('moveend', loadSoon);
+        void load();
+    }
+
+    function detach() {
+        attached?.off('moveend', loadSoon);
+        layer?.remove();
+        attached = null;
+        layer = null;
+        renderer = null;
+    }
+
+    // The map is created after this composable, so wait for it.
+    watch(
+        () => options.map(),
+        (map) => {
+            if (map && !attached) {
+                attach(map);
+            }
+        },
+        { immediate: true, flush: 'post' },
+    );
+
+    watch(options.enabled, (enabled) => {
+        if (enabled) {
+            void load();
+        } else {
+            attempt++;
+            businesses.value = [];
+            loaded.value = false;
+            status.value = 'idle';
+            draw();
+        }
+    });
+
+    watch([options.selectedId, options.rule], draw);
+
+    onBeforeUnmount(detach);
+
+    return {
+        businesses,
+        areas,
+        covered,
+        truncated,
+        status,
+        loaded,
+        reload: load,
+    };
+}

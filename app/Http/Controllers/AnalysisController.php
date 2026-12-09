@@ -2,17 +2,16 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\AnalysisStatus;
 use App\Enums\ProposalStatus;
 use App\Http\Controllers\Concerns\ProvidesAnalysisOptions;
 use App\Http\Requests\StoreAnalysisRequest;
 use App\Http\Resources\AnalysisResource;
 use App\Http\Resources\FindingResource;
-use App\Jobs\RunAnalysis;
 use App\Models\Analysis;
 use App\Models\Finding;
 use App\Models\Target;
 use App\Models\Vector;
+use App\Services\Analysis\AnalysisQueue;
 use Carbon\CarbonInterval;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -50,7 +49,7 @@ class AnalysisController extends Controller
     /**
      * Queue one vector, or every active vector, against a target.
      */
-    public function store(StoreAnalysisRequest $request): RedirectResponse
+    public function store(StoreAnalysisRequest $request, AnalysisQueue $analyses): RedirectResponse
     {
         Gate::authorize('create', Analysis::class);
 
@@ -60,35 +59,9 @@ class AnalysisController extends Controller
             ? Vector::whereKey($request->integer('vector_id'))->get()
             : Vector::where('status', ProposalStatus::Active)->applicableTo($target)->orderByDesc('votes_count')->get();
 
-        // Skip pairings already running or analyzed within the cooldown, so the same lookups aren't paid for twice.
-        $blocking = Analysis::query()
-            ->where('target_id', $target->id)
-            ->blockingRerun()
-            ->latest('id')
-            ->get()
-            ->unique('vector_id')
-            ->keyBy('vector_id');
+        ['queued' => $queued, 'blocked' => $blocked] = $analyses->queue($target, $vectors, $request->user());
 
-        $queued = [];
-
-        foreach ($vectors as $vector) {
-            if ($blocking->has($vector->id)) {
-                continue;
-            }
-
-            $analysis = Analysis::create([
-                'vector_id' => $vector->id,
-                'target_id' => $target->id,
-                'requested_by' => $request->user()->id,
-                'status' => AnalysisStatus::Queued,
-            ]);
-
-            RunAnalysis::dispatch($analysis);
-
-            $queued[] = $analysis;
-        }
-
-        if ($queued === [] && $request->filled('vector_id') && ($existing = $blocking->first()) !== null) {
+        if ($queued === [] && $request->filled('vector_id') && ($existing = $blocked[0] ?? null) !== null) {
             $until = $existing->cooldownUntil();
 
             Inertia::flash('toast', ['type' => 'info', 'message' => $until === null
@@ -98,7 +71,7 @@ class AnalysisController extends Controller
             return $request->boolean('stay') ? back() : to_route('analyses.show', $existing);
         }
 
-        $skipped = $vectors->count() - count($queued);
+        $skipped = count($blocked);
         $skippedMessage = Analysis::cooldownHours() > 0
             ? trans_choice('{1} Skipped 1 in progress or analyzed in the last :period.|[2,*] Skipped :count in progress or analyzed in the last :period.', $skipped, ['period' => $this->cooldownPeriod()])
             : trans_choice('{1} Skipped 1 already in progress.|[2,*] Skipped :count already in progress.', $skipped);

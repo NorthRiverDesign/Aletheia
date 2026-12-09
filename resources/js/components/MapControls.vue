@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+    Building2,
     CalendarClock,
     Crosshair,
     Flame,
@@ -105,6 +106,23 @@ const idle = 'bg-background/95 text-muted-foreground hover:text-foreground';
             </button>
             <span class="my-0.5 h-px bg-border" />
         </template>
+        <button
+            type="button"
+            title="Flagged businesses"
+            aria-label="Flagged businesses"
+            :aria-pressed="props.layers.businesses"
+            :class="
+                cn(
+                    button,
+                    props.layers.businesses
+                        ? 'border-violet-600 bg-violet-600 text-white'
+                        : idle,
+                )
+            "
+            @click="emit('layer', 'businesses')"
+        >
+            <Building2 class="size-4" />
+        </button>
         <button
             type="button"
             :title="props.fitLabel ?? 'Show all places'"
