@@ -46,6 +46,35 @@ class CensusGeocoder
     }
 
     /**
+     * A point for one address, through the single-address service, which answers in a moment
+     * where a batch upload can queue for a minute. Several candidates are only trusted when one
+     * shares the address's ZIP code; otherwise the address stays unplaced rather than misplaced.
+     *
+     * @return array{latitude: float, longitude: float}|null
+     */
+    public function one(string $street, ?string $city, string $state, ?string $zip5, string $url): ?array
+    {
+        $matches = Http::timeout(20)
+            ->get($url, array_filter([
+                'street' => $street,
+                'city' => $city,
+                'state' => $state,
+                'zip' => $zip5,
+                'benchmark' => 'Public_AR_Current',
+                'format' => 'json',
+            ]))
+            ->throw()
+            ->json('result.addressMatches');
+
+        $matches = array_values(array_filter(is_array($matches) ? $matches : [], fn (mixed $match): bool => is_numeric($match['coordinates']['y'] ?? null) && is_numeric($match['coordinates']['x'] ?? null)));
+        $match = count($matches) === 1
+            ? $matches[0]
+            : (array_values(array_filter($matches, fn (array $match): bool => $zip5 !== null && ($match['addressComponents']['zip'] ?? null) === $zip5))[0] ?? null);
+
+        return $match === null ? null : ['latitude' => (float) $match['coordinates']['y'], 'longitude' => (float) $match['coordinates']['x']];
+    }
+
+    /**
      * One "id, street, city, state, zip" line per address, quoted wherever needed.
      *
      * @param  array<string, array{street: string, city: string|null, state: string, zip5: string|null}>  $batch

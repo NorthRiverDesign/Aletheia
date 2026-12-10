@@ -2,6 +2,7 @@
 import { Form, Head, Link, usePoll } from '@inertiajs/vue3';
 import { CircleAlert, LoaderCircle, ShieldCheck } from '@lucide/vue';
 import { computed, watch } from 'vue';
+import { useBreadcrumbs } from '@/composables/useBreadcrumbs';
 import VerificationController from '@/actions/App/Http/Controllers/VerificationController';
 import FindingList from '@/components/FindingList.vue';
 import Heading from '@/components/Heading.vue';
@@ -9,7 +10,7 @@ import LeadDisclaimer from '@/components/LeadDisclaimer.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { index } from '@/routes/analyses';
+import { index, show } from '@/routes/analyses';
 import { show as showTarget } from '@/routes/targets';
 import { show as showVector } from '@/routes/vectors';
 import type { Analysis, Finding } from '@/types';
@@ -24,6 +25,14 @@ const props = defineProps<{
     analysis: Analysis;
     findings: Finding[];
 }>();
+
+useBreadcrumbs(() => [
+    { title: 'Analyses', href: index() },
+    {
+        title: props.analysis.vector?.title ?? `Analysis ${props.analysis.id}`,
+        href: show(props.analysis.id),
+    },
+]);
 
 const inProgress = computed(() =>
     ['queued', 'running'].includes(props.analysis.status.value),

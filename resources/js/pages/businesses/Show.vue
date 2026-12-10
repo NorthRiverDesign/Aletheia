@@ -1,269 +1,348 @@
 <script setup lang="ts">
-import { Form, Head, Link } from '@inertiajs/vue3';
-import { ExternalLink, Search, ShieldAlert } from '@lucide/vue';
-import { computed } from 'vue';
-import BusinessController from '@/actions/App/Http/Controllers/BusinessController';
-import BusinessConnectionList from '@/components/BusinessConnectionList.vue';
-import BusinessVoteButton from '@/components/BusinessVoteButton.vue';
-import Heading from '@/components/Heading.vue';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Head, usePage, usePoll } from '@inertiajs/vue3';
+import { Network, Plus } from '@lucide/vue';
+import { computed, ref, watch } from 'vue';
+import AddBusinessLinkForm from '@/components/AddBusinessLinkForm.vue';
+import BusinessDeepDive from '@/components/BusinessDeepDive.vue';
+import BusinessGraph from '@/components/BusinessGraph.vue';
+import BusinessHero from '@/components/BusinessHero.vue';
+import BusinessLeads from '@/components/BusinessLeads.vue';
+import BusinessLinkList from '@/components/BusinessLinkList.vue';
+import BusinessNetwork from '@/components/BusinessNetwork.vue';
+import BusinessRecords from '@/components/BusinessRecords.vue';
+import BusinessSignals from '@/components/BusinessSignals.vue';
+import ProfileTabs from '@/components/ProfileTabs.vue';
 import { Button } from '@/components/ui/button';
-import { dollars, ruleDetail, usaspendingUrl } from '@/lib/businesses';
-import { map } from '@/routes';
-import { show as showTarget } from '@/routes/targets';
-import type { BusinessProfile, Option, ScreeningRuleDetail } from '@/types';
-
-defineOptions({
-    layout: {
-        breadcrumbs: [{ title: 'Map', href: map() }],
-    },
-});
-
-type Lead = { id: number; title: string; risk_score: number };
+import { useBreadcrumbs } from '@/composables/useBreadcrumbs';
+import { index as businessesIndex, show } from '@/routes/businesses';
+import type {
+    BusinessLeads as Leads,
+    BusinessLink,
+    BusinessMatches,
+    BusinessProfile,
+    DeepDive,
+    LinkedBusiness,
+    LinkKind,
+    LiveAwards,
+    Option,
+    ScreeningRuleDetail,
+} from '@/types';
 
 const props = defineProps<{
     business: BusinessProfile;
     rules: ScreeningRuleDetail[];
-    connections: {
-        same_address: { id: number; name: string }[];
-        same_name: {
-            id: number;
-            name: string;
-            address: string;
-            city: string | null;
-        }[];
-    };
+    connections: BusinessMatches;
     target: { id: number; name: string; status: Option } | null;
     /** Reviewers only. */
-    leads: {
-        target: Lead[];
-        mentions: (Lead & { target: string | null })[];
-    } | null;
+    leads: Leads | null;
     /** Deferred: looked up live after the page loads; null for members, who see stored records only. */
-    awards?: {
-        status: 'loaded' | 'failed';
-        awards: {
-            recipient_id: string;
-            name: string;
-            kind: string;
-            amount_cents: number;
-        }[];
-    } | null;
-    can: { investigate: boolean; analyze: boolean };
+    awards?: LiveAwards | null;
+    links: BusinessLink[];
+    /** Business ids of organizations Aletheia already holds, by link id. */
+    held: Record<number, number>;
+    linked: LinkedBusiness[];
+    /** Reviewers only: the newest deep dive, or null before the first. */
+    deepDive: DeepDive | null;
+    kinds: Option<LinkKind>[];
+    states: Option[];
+    can: {
+        investigate: boolean;
+        analyze: boolean;
+        research: boolean;
+        addLink: boolean;
+        reviewLinks: boolean;
+    };
 }>();
 
-/** Other PPP borrowers at the address, kept with the shared-address flag. */
-const sharedNames = computed(
-    () =>
-        props.business.flags.find(
-            (flag) =>
-                flag.rule === 'shared_borrower_address' ||
-                flag.rule === 'shared_contractor_address',
-        )?.facts ?? [],
+useBreadcrumbs(() => [
+    { title: 'Businesses', href: businessesIndex() },
+    { title: props.business.name, href: show(props.business.id) },
+]);
+
+const home = usePage().props.home;
+
+type Tab = 'overview' | 'connections' | 'records' | 'leads';
+
+const tab = ref<Tab>('overview');
+const recording = ref(false);
+
+// The same page component serves every business, so each one opens on its overview.
+watch(
+    () => props.business.id,
+    () => {
+        tab.value = 'overview';
+        recording.value = false;
+    },
 );
 
-const date = (value: string) =>
-    new Date(value).toLocaleDateString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-    });
+const connectedCount = computed(
+    () =>
+        new Set([
+            ...props.linked.map((other) => other.id),
+            ...props.connections.same_address.map((other) => other.id),
+            ...props.connections.same_name.map((other) => other.id),
+        ]).size,
+);
+const hasBoard = computed(
+    () => props.links.length > 0 || connectedCount.value > 0,
+);
+const recordCount = computed(
+    () =>
+        props.business.records.ppp.length +
+        props.business.records.federal.length,
+);
+const leadCount = computed(() =>
+    props.leads ? props.leads.target.length + props.leads.mentions.length : 0,
+);
+
+// Only tabs with something in them, or something to do there.
+const tabs = computed(() =>
+    [
+        { value: 'overview' as const, label: 'Overview' },
+        hasBoard.value || props.can.addLink
+            ? {
+                  value: 'connections' as const,
+                  label: 'Connections',
+                  count: connectedCount.value + props.links.length,
+              }
+            : null,
+        recordCount.value || props.awards !== null
+            ? {
+                  value: 'records' as const,
+                  label: 'Public records',
+                  count: recordCount.value,
+              }
+            : null,
+        leadCount.value || props.target
+            ? {
+                  value: 'leads' as const,
+                  label: 'Leads',
+                  count: leadCount.value,
+              }
+            : null,
+    ].filter((item) => item !== null),
+);
+
+const center = computed(() => ({
+    name: props.business.name,
+    rules: props.business.flags.map((flag) => flag.rule),
+    origin: props.business.origin.value,
+}));
+
+/** The research rail is for reviewers. */
+const showResearch = computed(
+    () => props.can.research || props.deepDive !== null,
+);
+
+function recordConnection() {
+    tab.value = 'connections';
+    recording.value = true;
+}
+
+// While research runs, follow it: its results and the connections they make appear on their own.
+const researching = computed(() =>
+    ['queued', 'running'].includes(props.deepDive?.status.value ?? ''),
+);
+const poll = usePoll(
+    4000,
+    { only: ['deepDive', 'links', 'held', 'linked'] },
+    { autoStart: false },
+);
+
+watch(researching, (active) => (active ? poll.start() : poll.stop()), {
+    immediate: true,
+});
 </script>
 
 <template>
     <Head :title="business.name" />
 
-    <div class="flex flex-1 flex-col gap-8 p-4 lg:max-w-4xl">
-        <header class="flex flex-wrap items-start justify-between gap-4">
-            <div class="min-w-0 space-y-1">
-                <h1 class="text-2xl font-semibold tracking-tight">
-                    {{ business.name }}
-                </h1>
-                <p class="text-muted-foreground">
-                    {{ business.address
-                    }}{{ business.city ? `, ${business.city}` : '' }},
-                    {{ business.state }}
-                    {{ business.zip5 }}
-                </p>
-                <p class="text-xs text-muted-foreground">
-                    Screened {{ date(business.screened_at) }}
-                </p>
-            </div>
-            <div class="flex items-center gap-3">
-                <BusinessVoteButton
-                    :business-id="business.id"
-                    :count="business.votes_count"
-                    :voted="business.has_voted"
-                />
-                <Link
-                    v-if="target"
-                    :href="showTarget(target.id)"
-                    class="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-                >
-                    Open target
-                </Link>
-                <Form
-                    v-else-if="can.investigate"
-                    v-bind="BusinessController.investigate.form(business.id)"
-                    #default="{ processing }"
-                >
-                    <Button type="submit" :disabled="processing">
-                        <Search />
-                        {{
-                            can.analyze ? 'Investigate' : 'Propose as a target'
-                        }}
-                    </Button>
-                </Form>
-            </div>
-        </header>
-
-        <Alert>
-            <ShieldAlert />
-            <AlertTitle>Flags, not findings</AlertTitle>
-            <AlertDescription>
-                These are patterns in public records worth a closer look. Most
-                have an innocent explanation. Check the records themselves
-                before drawing any conclusion, and never accuse anyone on the
-                strength of a flag.
-            </AlertDescription>
-        </Alert>
-
-        <section class="space-y-3">
-            <Heading variant="small" title="Why it is flagged" />
-            <p
-                v-if="!business.flags.length"
-                class="text-sm text-muted-foreground"
-            >
-                It no longer matches a pattern, and is kept because it is being
-                investigated.
-            </p>
-            <ul class="space-y-4">
-                <li
-                    v-for="flag in business.flags"
-                    :key="flag.rule"
-                    class="space-y-1 rounded-xl border p-4"
-                >
-                    <p class="font-medium">
-                        {{ ruleDetail(rules, flag.rule)?.label ?? flag.rule }}
-                    </p>
-                    <ul class="list-disc space-y-0.5 pl-5 text-sm">
-                        <li v-for="fact in flag.facts" :key="fact">
-                            {{ fact }}
-                        </li>
-                    </ul>
-                    <p class="text-sm text-muted-foreground">
-                        {{ ruleDetail(rules, flag.rule)?.explanation }}
-                    </p>
-                    <p
-                        v-if="ruleDetail(rules, flag.rule)"
-                        class="text-xs text-muted-foreground"
-                    >
-                        Relates to the vector
-                        <span class="font-medium text-foreground">{{
-                            ruleDetail(rules, flag.rule)!.vector
-                        }}</span>
-                    </p>
-                </li>
-            </ul>
-        </section>
-
-        <section class="space-y-3">
-            <Heading
-                variant="small"
-                title="Public records"
-                description="The facts the flags rest on, from SBA's PPP loan data and USAspending.gov."
-            />
-            <div
-                v-if="business.records.ppp.length"
-                class="overflow-x-auto rounded-xl border"
-            >
-                <table class="w-full text-sm">
-                    <thead
-                        class="bg-muted/50 text-left text-xs text-muted-foreground"
-                    >
-                        <tr>
-                            <th class="p-3 font-medium">PPP loan</th>
-                            <th class="p-3 font-medium">Approved</th>
-                            <th class="p-3 text-right font-medium">Amount</th>
-                            <th class="p-3 text-right font-medium">Jobs</th>
-                            <th class="p-3 text-right font-medium">Forgiven</th>
-                            <th class="p-3 font-medium">Lender</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y">
-                        <tr
-                            v-for="loan in business.records.ppp"
-                            :key="loan.loan"
-                        >
-                            <td class="p-3 tabular-nums">
-                                {{ loan.loan }}
-                                <span
-                                    class="block text-xs text-muted-foreground"
-                                    >{{ loan.draw }} draw</span
-                                >
-                            </td>
-                            <td class="p-3 tabular-nums">
-                                {{ loan.approved }}
-                            </td>
-                            <td class="p-3 text-right tabular-nums">
-                                {{ dollars(loan.amount_cents) }}
-                            </td>
-                            <td class="p-3 text-right tabular-nums">
-                                {{ loan.jobs ?? '—' }}
-                            </td>
-                            <td class="p-3 text-right tabular-nums">
-                                {{
-                                    loan.forgiven_cents !== null
-                                        ? dollars(loan.forgiven_cents)
-                                        : '—'
-                                }}
-                            </td>
-                            <td class="p-3">{{ loan.lender }}</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-            <ul
-                v-if="business.records.federal.length"
-                class="divide-y rounded-xl border"
-            >
-                <li
-                    v-for="award in business.records.federal"
-                    :key="`${award.recipient_id}-${award.kind}`"
-                    class="flex items-center justify-between gap-3 p-3 text-sm"
-                >
-                    <span
-                        >Federal {{ award.kind }}:
-                        {{ dollars(award.amount_cents) }}</span
-                    >
-                    <a
-                        :href="usaspendingUrl(award.recipient_id)"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                    >
-                        USAspending <ExternalLink class="size-3" />
-                    </a>
-                </li>
-            </ul>
-            <a
-                v-if="business.records.ppp.length"
-                href="https://data.sba.gov/dataset/ppp-foia"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="inline-flex items-center gap-1 text-sm text-primary hover:underline"
-            >
-                SBA PPP loan data <ExternalLink class="size-3" />
-            </a>
-        </section>
-
-        <BusinessConnectionList
+    <div class="flex flex-1 flex-col gap-8 p-4 lg:p-6">
+        <BusinessHero
             :business="business"
-            :connections="connections"
-            :shared-names="sharedNames"
             :target="target"
-            :leads="leads"
-            :awards="awards"
+            :deep-dive="deepDive"
+            :connections="connectedCount"
+            :can="can"
         />
+
+        <div
+            :class="
+                showResearch
+                    ? 'grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start'
+                    : 'grid gap-8 lg:max-w-4xl'
+            "
+        >
+            <div class="min-w-0 space-y-6">
+                <ProfileTabs
+                    v-if="tabs.length > 1"
+                    v-model="tab"
+                    :tabs="tabs"
+                    label="About this business"
+                />
+
+                <div
+                    v-if="tab === 'overview'"
+                    role="tabpanel"
+                    class="space-y-10"
+                >
+                    <section
+                        v-if="business.notes"
+                        class="rounded-2xl bg-teal-50/70 p-5 ring-1 ring-teal-100 dark:bg-teal-950/30 dark:ring-teal-900/60"
+                    >
+                        <h2
+                            class="text-sm font-medium text-teal-800 dark:text-teal-200"
+                        >
+                            {{
+                                business.adder
+                                    ? `Why ${business.adder} added it`
+                                    : 'Why it was added'
+                            }}
+                        </h2>
+                        <p class="mt-1 whitespace-pre-line">
+                            {{ business.notes }}
+                        </p>
+                    </section>
+
+                    <section v-if="business.flags.length" class="space-y-4">
+                        <h2 class="text-lg font-semibold tracking-tight">
+                            Why it stands out
+                        </h2>
+                        <BusinessSignals
+                            :flags="business.flags"
+                            :rules="rules"
+                        />
+                    </section>
+
+                    <section v-if="hasBoard" class="space-y-4">
+                        <div
+                            class="flex flex-wrap items-baseline justify-between gap-2"
+                        >
+                            <h2 class="text-lg font-semibold tracking-tight">
+                                Connection board
+                            </h2>
+                            <button
+                                type="button"
+                                class="text-sm font-medium text-primary hover:underline"
+                                @click="tab = 'connections'"
+                            >
+                                See every connection
+                            </button>
+                        </div>
+                        <BusinessGraph
+                            :center="center"
+                            :links="links"
+                            :linked="linked"
+                            :matches="connections"
+                            compact
+                        />
+                    </section>
+
+                    <section
+                        v-else-if="can.research || can.addLink"
+                        class="flex flex-col items-start gap-4 rounded-2xl border border-dashed p-6 sm:flex-row sm:items-center"
+                    >
+                        <span
+                            class="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-muted text-muted-foreground"
+                            aria-hidden="true"
+                        >
+                            <Network class="size-6" />
+                        </span>
+                        <div class="min-w-0 flex-1">
+                            <p class="font-medium">No connections yet</p>
+                            <p class="text-sm text-muted-foreground">
+                                {{
+                                    can.research
+                                        ? 'Start a deep dive to find the people, companies and addresses behind it, or record one you know of.'
+                                        : 'Record a person, company or address from a public record, and it connects to every business that shares it.'
+                                }}
+                            </p>
+                        </div>
+                        <Button
+                            v-if="can.addLink"
+                            variant="secondary"
+                            @click="recordConnection"
+                        >
+                            <Plus /> Record a connection
+                        </Button>
+                    </section>
+                </div>
+
+                <div
+                    v-else-if="tab === 'connections'"
+                    role="tabpanel"
+                    class="space-y-10"
+                >
+                    <BusinessGraph
+                        v-if="hasBoard"
+                        :center="center"
+                        :links="links"
+                        :linked="linked"
+                        :matches="connections"
+                    />
+
+                    <section v-if="connectedCount" class="space-y-3">
+                        <h2 class="text-lg font-semibold tracking-tight">
+                            Connected businesses
+                        </h2>
+                        <BusinessNetwork
+                            :linked="linked"
+                            :matches="connections"
+                        />
+                    </section>
+
+                    <section v-if="links.length" class="space-y-3">
+                        <h2 class="text-lg font-semibold tracking-tight">
+                            People, organizations and addresses
+                        </h2>
+                        <BusinessLinkList
+                            :links="links"
+                            :held="held"
+                            :can-review="can.reviewLinks"
+                            :can-track="can.addLink"
+                        />
+                    </section>
+
+                    <section v-if="can.addLink" class="space-y-3">
+                        <Button
+                            v-if="!recording"
+                            variant="secondary"
+                            @click="recording = true"
+                        >
+                            <Plus /> Record a connection
+                        </Button>
+                        <template v-else>
+                            <h2 class="text-lg font-semibold tracking-tight">
+                                Record a connection
+                            </h2>
+                            <AddBusinessLinkForm
+                                :business-id="business.id"
+                                :kinds="kinds"
+                                :states="states"
+                                :default-state="business.state || home.state"
+                            />
+                        </template>
+                    </section>
+                </div>
+
+                <BusinessRecords
+                    v-else-if="tab === 'records'"
+                    role="tabpanel"
+                    :business="business"
+                    :awards="awards"
+                />
+
+                <BusinessLeads
+                    v-else-if="tab === 'leads' && leads"
+                    role="tabpanel"
+                    :leads="leads"
+                    :target="target"
+                />
+            </div>
+
+            <aside v-if="showResearch" class="space-y-4 lg:sticky lg:top-4">
+                <BusinessDeepDive :deep-dive="deepDive" />
+            </aside>
+        </div>
     </div>
 </template>

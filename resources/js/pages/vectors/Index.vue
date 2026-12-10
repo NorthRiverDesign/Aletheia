@@ -16,7 +16,7 @@ import type { Option, Paginated, ProposalStatus, Vector } from '@/types';
 
 defineOptions({
     layout: {
-        breadcrumbs: [{ title: 'Vectors', href: index() }],
+        breadcrumbs: [{ title: 'Fraud vectors', href: index() }],
     },
 });
 

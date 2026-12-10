@@ -13,14 +13,16 @@ use Anthropic\Beta\Messages\BetaWebSearchTool20260209;
 use Anthropic\Client;
 use Anthropic\Core\Exceptions\APIException;
 use Anthropic\Core\Exceptions\AuthenticationException;
+use App\Models\Business;
 use App\Models\Finding;
 use App\Models\Target;
 use App\Models\Vector;
 
 /**
- * Runs analyses and fact checks on Claude, optionally letting it search the web for public records.
+ * Runs analyses, fact checks and business deep dives on Claude, optionally letting it search the
+ * web for public records.
  */
-class ClaudeFraudAnalyzer implements FindingVerifier, FraudAnalyzer
+class ClaudeFraudAnalyzer implements BusinessResearcher, FindingVerifier, FraudAnalyzer
 {
     /**
      * Server-side tool loops can pause; this bounds how often a paused turn is resumed.
@@ -82,6 +84,25 @@ class ClaudeFraudAnalyzer implements FindingVerifier, FraudAnalyzer
         );
 
         return VerificationResult::fromToolInput($input, $model, $usage);
+    }
+
+    public function research(Business $business, array $known, array $neighbors, References $references): DeepDiveResult
+    {
+        [$input, $model, $usage] = $this->callTool(
+            system: DeepDivePrompt::system($references->global),
+            prompt: DeepDivePrompt::user($business, $known, $neighbors, $references, $this->webSearchMaxUses > 0),
+            tool: BetaTool::with(
+                inputSchema: DeepDivePrompt::deepDiveSchema(),
+                name: DeepDivePrompt::TOOL_NAME,
+                description: 'Record the summary, risk score, people, organizations, addresses and concerns found for the business. Call this once, at the end.',
+                strict: true,
+            ),
+            webFetch: true,
+            declined: 'The model declined to research this business.',
+            output: 'its research',
+        );
+
+        return DeepDiveResult::fromToolInput($input, $model, $usage);
     }
 
     /**

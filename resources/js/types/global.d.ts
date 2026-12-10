@@ -1,4 +1,5 @@
 import type { Directive } from 'vue';
+import type { HomeRegion } from '@/types/aletheia';
 import type { Auth } from '@/types/auth';
 
 // Extend ImportMeta interface for Vite...
@@ -20,6 +21,10 @@ declare module '@inertiajs/core' {
             name: string;
             auth: Auth;
             sidebarOpen: boolean;
+            /** The region maps open on until a member picks their own area. */
+            home: HomeRegion;
+            /** Counts beside sidebar entries; null for members. */
+            attention: { review: number } | null;
             [key: string]: unknown;
         };
     }

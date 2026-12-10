@@ -513,3 +513,105 @@
         transition: none;
     }
 }
+
+/* Business pins (useBusinessLayer): the business's icon in its color, with a count when several share a point. */
+.business-pin-icon {
+    background: none;
+    border: 0;
+}
+
+.business-pin {
+    position: relative;
+    display: flex;
+    height: 100%;
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid #fff;
+    border-radius: 9999px;
+    background: var(--pin);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+    color: #fff;
+    cursor: pointer;
+    transition: transform 150ms ease-out;
+}
+
+.business-pin-icon:hover .business-pin {
+    transform: scale(1.15);
+}
+
+.business-pin.business-pin-selected {
+    border-color: #facc15;
+    transform: scale(1.3);
+}
+
+.business-pin-count {
+    position: absolute;
+    right: -6px;
+    top: -6px;
+    min-width: 16px;
+    border: 1.5px solid #fff;
+    border-radius: 9999px;
+    background: #1e1b4b;
+    padding: 0 3px;
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    line-height: 13px;
+    text-align: center;
+}
+
+.business-pins-mid .business-pin {
+    transform: scale(0.8);
+}
+
+.business-pins-far .business-pin {
+    transform: scale(0.6);
+}
+
+.business-pins-far .business-pin-count {
+    display: none;
+}
+
+.business-pins-mid .business-pin-icon:hover .business-pin,
+.business-pins-far .business-pin-icon:hover .business-pin {
+    transform: scale(1);
+}
+
+.business-pins-mid .business-pin.business-pin-selected,
+.business-pins-far .business-pin.business-pin-selected {
+    transform: scale(1.1);
+}
+
+/* Where "near me" is measured from: a location arrow, not a pin, so it isn't taken for one. */
+.map-origin {
+    display: flex;
+    height: 100%;
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    background: rgb(14 165 233 / 0.18);
+}
+
+.map-origin span {
+    display: flex;
+    height: 22px;
+    width: 22px;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid #fff;
+    border-radius: 9999px;
+    background: #0284c7;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+    color: #fff;
+}
+
+/* A business's own small map: muted tiles, so only its pin carries color. */
+.mini-map .leaflet-tile-pane {
+    filter: grayscale(1) contrast(0.9) brightness(1.05);
+}
+
+.dark .mini-map .leaflet-tile-pane {
+    filter: grayscale(1) invert(0.9) contrast(0.85);
+}

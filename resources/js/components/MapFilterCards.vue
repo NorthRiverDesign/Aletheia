@@ -32,7 +32,7 @@ function toggle(value: T) {
             :aria-pressed="filter === option.value"
             :class="
                 cn(
-                    'rounded-xl border p-3 text-left transition-colors',
+                    'rounded-xl border px-3 py-2 text-left transition-colors',
                     filter === option.value
                         ? 'border-primary bg-primary/5 ring-1 ring-primary'
                         : 'hover:bg-accent/50',
@@ -46,13 +46,15 @@ function toggle(value: T) {
                 <span :class="cn('size-2 rounded-full', option.tone)" />
                 {{ option.label }}
             </span>
-            <span
-                class="mt-1 block text-2xl font-semibold tracking-tight tabular-nums"
-                >{{ option.count }}</span
-            >
-            <span class="block truncate text-xs text-muted-foreground">{{
-                option.detail
-            }}</span>
+            <span class="mt-0.5 flex items-baseline gap-2">
+                <span
+                    class="text-xl font-semibold tracking-tight tabular-nums"
+                    >{{ option.count }}</span
+                >
+                <span class="truncate text-xs text-muted-foreground">{{
+                    option.detail
+                }}</span>
+            </span>
         </button>
     </div>
 </template>

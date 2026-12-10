@@ -11,8 +11,9 @@ import StatusBadge from '@/components/StatusBadge.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import VoteButton from '@/components/VoteButton.vue';
+import { useBreadcrumbs } from '@/composables/useBreadcrumbs';
 import { map } from '@/routes';
-import { destroy, edit, index, status, vote } from '@/routes/targets';
+import { destroy, edit, index, show, status, vote } from '@/routes/targets';
 import type {
     Analysis,
     Finding,
@@ -39,6 +40,11 @@ const props = defineProps<{
     analyses: Analysis[];
     vectors: PickerOption[];
 }>();
+
+useBreadcrumbs(() => [
+    { title: 'Targets', href: index() },
+    { title: props.target.name, href: show(props.target.id) },
+]);
 
 function setStatus(value: ProposalStatus): void {
     router.patch(
@@ -148,7 +154,7 @@ function remove(): void {
         <section class="space-y-3">
             <Heading
                 variant="small"
-                title="Reference data"
+                title="Research links"
                 description="Public datasets for this place. Analyses start from these instead of searching for them again."
             />
             <ReferenceSourceList

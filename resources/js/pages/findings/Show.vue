@@ -2,6 +2,7 @@
 import { Form, Head, Link, usePoll } from '@inertiajs/vue3';
 import { ExternalLink } from '@lucide/vue';
 import { computed, watch } from 'vue';
+import { useBreadcrumbs } from '@/composables/useBreadcrumbs';
 import FindingController from '@/actions/App/Http/Controllers/FindingController';
 import FactCheck from '@/components/FactCheck.vue';
 import FactCheckBadge from '@/components/FactCheckBadge.vue';
@@ -16,7 +17,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { show as showAnalysis } from '@/routes/analyses';
-import { index } from '@/routes/findings';
+import { index, show } from '@/routes/findings';
 import { show as showTarget } from '@/routes/targets';
 import { show as showVector } from '@/routes/vectors';
 import type { Finding, FindingStatus, Option } from '@/types';
@@ -31,6 +32,11 @@ const props = defineProps<{
     finding: Finding;
     statuses: Option<FindingStatus>[];
 }>();
+
+useBreadcrumbs(() => [
+    { title: 'Review queue', href: index() },
+    { title: props.finding.title, href: show(props.finding.id) },
+]);
 
 const checking = computed(() =>
     ['queued', 'running'].includes(

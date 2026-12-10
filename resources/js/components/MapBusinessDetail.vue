@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { Form, Link } from '@inertiajs/vue3';
-import { Search, X } from '@lucide/vue';
+import { Search, Sparkles, X } from '@lucide/vue';
 import BusinessController from '@/actions/App/Http/Controllers/BusinessController';
+import DeepDiveController from '@/actions/App/Http/Controllers/DeepDiveController';
+import BusinessMark from '@/components/BusinessMark.vue';
 import BusinessVoteButton from '@/components/BusinessVoteButton.vue';
 import { Button } from '@/components/ui/button';
-import { dollars, flagColor, ruleDetail } from '@/lib/businesses';
+import { dollars, ruleDetail, ruleIcon } from '@/lib/businesses';
 import { show as showBusiness } from '@/routes/businesses';
 import { show as showTarget } from '@/routes/targets';
 import type { MapBusiness, ScreeningRuleDetail } from '@/types';
@@ -16,7 +18,7 @@ const props = defineProps<{
     rules: ScreeningRuleDetail[];
     /** Contributors and admins can make the business a target; members vote. */
     canPropose: boolean;
-    /** Admins' investigations also start analyses. */
+    /** Admins' investigations also start analyses, and admins start deep dives. */
     canAnalyze: boolean;
 }>();
 
@@ -33,9 +35,10 @@ const emit = defineEmits<{
         aria-label="Selected business"
     >
         <header class="flex items-start gap-3">
-            <span
-                class="mt-1.5 size-3 shrink-0 rounded-full"
-                :style="{ backgroundColor: flagColor(business.flags.length) }"
+            <BusinessMark
+                size="md"
+                :rules="business.flags.map((flag) => flag.rule)"
+                :origin="business.origin.value"
             />
             <div class="min-w-0 flex-1">
                 <h2 class="font-semibold">{{ business.name }}</h2>
@@ -55,30 +58,37 @@ const emit = defineEmits<{
             </button>
         </header>
 
-        <ul class="space-y-3">
+        <p v-if="!business.flags.length" class="text-sm text-muted-foreground">
+            {{ business.origin.label }}. Not flagged by screening.
+        </p>
+
+        <ul v-else class="space-y-3">
             <li
                 v-for="flag in business.flags"
                 :key="flag.rule"
                 class="space-y-1"
             >
-                <p class="text-sm font-medium">
+                <p class="flex items-center gap-2 text-sm font-medium">
+                    <component
+                        :is="ruleIcon(flag.rule)"
+                        class="size-4 shrink-0 text-violet-600 dark:text-violet-400"
+                    />
                     {{ ruleDetail(rules, flag.rule)?.label ?? flag.rule }}
                 </p>
-                <ul class="space-y-0.5 text-sm">
+                <ul class="space-y-0.5 pl-6 text-sm">
                     <li v-for="fact in flag.facts" :key="fact">{{ fact }}</li>
                 </ul>
-                <p class="text-xs text-muted-foreground">
-                    {{ ruleDetail(rules, flag.rule)?.explanation }}
-                </p>
-                <p
+                <details
                     v-if="ruleDetail(rules, flag.rule)"
-                    class="text-xs text-muted-foreground"
+                    class="pl-6 text-xs text-muted-foreground"
                 >
-                    Relates to:
-                    <span class="font-medium text-foreground">{{
-                        ruleDetail(rules, flag.rule)!.vector
-                    }}</span>
-                </p>
+                    <summary class="w-fit cursor-pointer hover:text-foreground">
+                        About this pattern
+                    </summary>
+                    <p class="mt-1">
+                        {{ ruleDetail(rules, flag.rule)!.explanation }}
+                    </p>
+                </details>
             </li>
         </ul>
 
@@ -132,27 +142,37 @@ const emit = defineEmits<{
             <Link
                 v-if="business.target_id"
                 :href="showTarget(business.target_id)"
-                class="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                class="text-sm font-medium text-primary hover:underline"
             >
                 Open target
             </Link>
             <Form
-                v-else-if="props.canPropose"
-                v-bind="BusinessController.investigate.form(business.id)"
+                v-if="props.canAnalyze"
+                v-bind="DeepDiveController.store.form(business.id)"
                 #default="{ processing }"
             >
                 <Button type="submit" :disabled="processing">
-                    <Search />
-                    {{
-                        props.canAnalyze ? 'Investigate' : 'Propose as a target'
-                    }}
+                    <Sparkles /> Deep dive
+                </Button>
+            </Form>
+            <Form
+                v-else-if="props.canPropose && !business.target_id"
+                v-bind="BusinessController.investigate.form(business.id)"
+                #default="{ processing }"
+            >
+                <Button
+                    type="submit"
+                    variant="secondary"
+                    :disabled="processing"
+                >
+                    <Search /> Propose as a target
                 </Button>
             </Form>
             <Link
                 :href="showBusiness(business.id)"
                 class="text-sm font-medium text-primary hover:underline"
             >
-                Full profile and connections
+                Profile and connections
             </Link>
         </div>
     </section>

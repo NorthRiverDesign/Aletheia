@@ -5,7 +5,9 @@ namespace App\Providers;
 use Anthropic\Client;
 use App\Models\Business;
 use App\Models\Target;
+use App\Models\User;
 use App\Models\Vector;
+use App\Services\Analysis\BusinessResearcher;
 use App\Services\Analysis\ClaudeFraudAnalyzer;
 use App\Services\Analysis\FindingVerifier;
 use App\Services\Analysis\FraudAnalyzer;
@@ -19,6 +21,7 @@ use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -32,6 +35,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->bind(FraudAnalyzer::class, fn (): FraudAnalyzer => $this->analyzer());
         $this->app->bind(FindingVerifier::class, fn (): FindingVerifier => $this->analyzer());
+        $this->app->bind(BusinessResearcher::class, fn (): BusinessResearcher => $this->analyzer());
 
         $this->app->singleton(ReferenceLibrary::class, fn (): ReferenceLibrary => new ReferenceLibrary(
             cache: $this->app->make(Cache::class),
@@ -42,7 +46,7 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * The configured provider's client, which both analyzes pairings and fact-checks findings.
+     * The configured provider's client, which analyzes pairings, fact-checks findings and researches businesses.
      */
     private function analyzer(): ClaudeFraudAnalyzer|GrokFraudAnalyzer
     {
@@ -86,6 +90,9 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
         $this->configureRateLimiting();
+
+        // The platform's own administration: queue health, AI spend and failures.
+        Gate::define('administer', fn (User $user): bool => $user->is_admin);
     }
 
     /**

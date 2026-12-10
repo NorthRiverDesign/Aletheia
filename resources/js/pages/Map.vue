@@ -11,7 +11,7 @@ import {
     useScrollLock,
 } from '@vueuse/core';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import Heading from '@/components/Heading.vue';
+import { toast } from 'vue-sonner';
 import MapActivityFeed from '@/components/MapActivityFeed.vue';
 import MapBusinessDetail from '@/components/MapBusinessDetail.vue';
 import MapBusinessList from '@/components/MapBusinessList.vue';
@@ -24,8 +24,10 @@ import MapOverview from '@/components/MapOverview.vue';
 import MapPlaceDetail from '@/components/MapPlaceDetail.vue';
 import MapPlaceList from '@/components/MapPlaceList.vue';
 import MapReplayBar from '@/components/MapReplayBar.vue';
+import MapSidePanel from '@/components/MapSidePanel.vue';
 import MapTicker from '@/components/MapTicker.vue';
 import MapTimeline from '@/components/MapTimeline.vue';
+import MapUnplacedList from '@/components/MapUnplacedList.vue';
 import RiskScore from '@/components/RiskScore.vue';
 import TargetMap from '@/components/TargetMap.vue';
 import type { MapLayers } from '@/components/TargetMap.vue';
@@ -37,9 +39,8 @@ import { riskColor, vectorColor } from '@/lib/leaflet';
 import { hasLeads, isRunning, placeSummary, plural } from '@/lib/mapPlaces';
 import { cn, timeAgo } from '@/lib/utils';
 import { map } from '@/routes';
+import { store as storeScreening } from '@/routes/screenings';
 import {
-    edit as editTarget,
-    index as targetsIndex,
     location as targetLocation,
     show as showTarget,
 } from '@/routes/targets';
@@ -56,6 +57,7 @@ import type {
 defineOptions({
     layout: {
         breadcrumbs: [{ title: 'Map', href: map() }],
+        fill: true,
     },
 });
 
@@ -74,6 +76,7 @@ const props = defineProps<{
 }>();
 
 const isAdmin = computed(() => usePage().props.auth.user.is_admin);
+const home = computed(() => usePage().props.home);
 const canPropose = computed(() => usePage().props.auth.canPropose);
 
 const isHighRisk = (place: MapPlace) =>
@@ -257,11 +260,31 @@ const area = computed(() =>
               latitude: origin.value.latitude,
               longitude: origin.value.longitude,
               radius: nearMe.meters(),
+              zip: origin.value.zip,
           }
         : null,
 );
 const near = computed(() => nearMe.nearby(visible.value));
-const listed = computed(() => near.value?.places ?? visible.value);
+const inHome = (place: MapPlace) => {
+    const { south, west, north, east } = home.value.bounds;
+
+    return (
+        place.latitude !== null &&
+        place.longitude !== null &&
+        place.latitude >= south &&
+        place.latitude <= north &&
+        place.longitude >= west &&
+        place.longitude <= east
+    );
+};
+// Without an area of their own, places in the home region lead the list; the sort is stable.
+const listed = computed(
+    () =>
+        near.value?.places ??
+        [...visible.value].sort(
+            (a, b) => Number(inHome(b)) - Number(inHome(a)),
+        ),
+);
 const widerRadius = computed(() =>
     radii.find((miles) => miles > nearRadius.value),
 );
@@ -501,7 +524,35 @@ onMounted(() => {
     if (props.places.some((place) => place.id === id)) {
         select(id, true);
     }
+
+    // From a business's page: center on it, then open it once its pins arrive.
+    const [latitude, longitude] = (params.get('at') ?? '')
+        .split(',')
+        .map(Number);
+    const business = Number(params.get('business'));
+
+    if (business && Number.isFinite(latitude) && Number.isFinite(longitude)) {
+        pendingBusiness.value = business;
+        layers.value.businesses = true;
+        panel.value = 'businesses';
+        mapView.value?.leaflet()?.setView([latitude, longitude], 15);
+    }
 });
+
+const pendingBusiness = ref<number | null>(null);
+
+watch(
+    () => businessLayer.businesses.value,
+    (businesses) => {
+        if (
+            pendingBusiness.value !== null &&
+            businesses.some((business) => business.id === pendingBusiness.value)
+        ) {
+            selectBusiness(pendingBusiness.value);
+            pendingBusiness.value = null;
+        }
+    },
+);
 
 const detail = ref<InstanceType<typeof MapPlaceDetail>>();
 
@@ -519,9 +570,9 @@ function showDetails() {
 
 type Panel = 'places' | 'businesses' | 'activity' | 'overview';
 
-const panel = ref<Panel>('places');
+// Businesses are what Aletheia looks for, so their list comes first.
+const panel = ref<Panel>('businesses');
 const tabs = computed<{ value: Panel; label: string; count?: number }[]>(() => [
-    { value: 'places', label: 'Places', count: listed.value.length },
     {
         value: 'businesses',
         label: 'Businesses',
@@ -529,6 +580,7 @@ const tabs = computed<{ value: Panel; label: string; count?: number }[]>(() => [
             ? listedBusinesses.value.length
             : undefined,
     },
+    { value: 'places', label: 'Places', count: listed.value.length },
     ...(isAdmin.value
         ? [
               {
@@ -540,6 +592,46 @@ const tabs = computed<{ value: Panel; label: string; count?: number }[]>(() => [
         : []),
     { value: 'overview', label: 'Overview' },
 ]);
+
+const screening = ref(false);
+
+/** Screen the county under the middle of the map; the business layer follows the run. */
+function screenCenter() {
+    const center = mapView.value?.leaflet()?.getCenter();
+
+    if (!center) {
+        return;
+    }
+
+    router.post(
+        storeScreening().url,
+        {
+            latitude: center.lat.toFixed(6),
+            longitude: center.lng.toFixed(6),
+        },
+        {
+            preserveScroll: true,
+            preserveState: true,
+            onStart: () => (screening.value = true),
+            onFinish: () => (screening.value = false),
+            onSuccess: () => void businessLayer.reload(),
+            onError: (errors) =>
+                toast.error(
+                    Object.values(errors)[0] ?? "Couldn't start the screening.",
+                ),
+        },
+    );
+}
+
+/** A picked place or business covers the side panel's list until closed. */
+const detailOpen = computed(
+    () => selected.value !== null || selectedBusiness.value !== null,
+);
+
+function closeDetail() {
+    select(null);
+    selectBusiness(null);
+}
 
 const inProgress = computed(() =>
     [...props.places, ...props.unplaced].some(isRunning),
@@ -762,18 +854,50 @@ watch(
 <template>
     <Head title="Map" />
 
-    <div class="flex flex-1 flex-col gap-4 p-4">
-        <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-            <Heading
-                title="Map"
-                :description="
-                    isAdmin
-                        ? 'Where searches are running, what they are finding, and how places connect. Pins show open leads and are colored by their highest risk score.'
-                        : 'Active targets that have a location. Numbers on pins are community votes, and the most wanted come first.'
-                "
+    <div class="flex flex-1 flex-col gap-3 p-4 lg:min-h-0">
+        <h1 class="sr-only">Map</h1>
+
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <MapNearMe
+                v-model:radius="nearRadius"
+                :origin="origin"
+                :status="nearStatus"
+                @locate="nearMe.locate"
+                @zip="nearMe.findZip"
+                @clear="nearMe.clear"
             />
+
+            <div
+                v-if="isAdmin && lenses.length"
+                class="flex min-w-0 items-center gap-2"
+            >
+                <label
+                    for="map-lens"
+                    class="text-sm font-medium text-muted-foreground"
+                >
+                    Pattern
+                </label>
+                <NativeSelect id="map-lens" v-model="lens" class="min-w-0">
+                    <option :value="null">Every vector</option>
+                    <option
+                        v-for="entry in lenses"
+                        :key="entry.id"
+                        :value="entry.id"
+                    >
+                        {{ entry.title }} ({{ plural(entry.places, 'place') }})
+                    </option>
+                </NativeSelect>
+                <span
+                    v-if="lens !== null"
+                    class="size-2.5 shrink-0 rounded-full"
+                    :style="{ backgroundColor: vectorColor(lens) }"
+                    title="Showing where this vector is searched or has open leads"
+                />
+            </div>
+
             <MapLiveStatus
                 v-if="isAdmin"
+                class="ml-auto"
                 :state="connection"
                 :updated-at="updatedAt"
                 :now="now"
@@ -785,55 +909,12 @@ watch(
 
         <MapFilterCards v-if="isAdmin" v-model="filter" :options="filters" />
 
-        <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-            <div class="min-w-0 space-y-3">
-                <MapNearMe
-                    v-model:radius="nearRadius"
-                    :origin="origin"
-                    :status="nearStatus"
-                    @locate="nearMe.locate"
-                    @zip="nearMe.findZip"
-                    @clear="nearMe.clear"
-                />
-
-                <div
-                    v-if="isAdmin && lenses.length"
-                    class="flex flex-wrap items-center gap-x-3 gap-y-1.5"
-                >
-                    <label
-                        for="map-lens"
-                        class="text-sm font-medium text-muted-foreground"
-                    >
-                        Pattern
-                    </label>
-                    <NativeSelect
-                        id="map-lens"
-                        v-model="lens"
-                        class="min-w-0 flex-1 sm:max-w-md"
-                    >
-                        <option :value="null">Every vector</option>
-                        <option
-                            v-for="entry in lenses"
-                            :key="entry.id"
-                            :value="entry.id"
-                        >
-                            {{ entry.title }} ({{
-                                plural(entry.places, 'place')
-                            }})
-                        </option>
-                    </NativeSelect>
-                    <span
-                        v-if="lens !== null"
-                        class="flex items-center gap-1.5 text-xs text-muted-foreground"
-                    >
-                        <span
-                            class="size-2.5 rounded-full"
-                            :style="{ backgroundColor: vectorColor(lens) }"
-                        />
-                        Showing where this vector is searched or has open leads
-                    </span>
-                </div>
-
+        <div
+            class="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]"
+        >
+            <div
+                class="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto"
+            >
                 <Teleport to="body" :disabled="!expanded">
                     <div
                         :class="
@@ -841,7 +922,7 @@ watch(
                                 'relative',
                                 expanded
                                     ? 'fixed inset-0 z-50 bg-background p-2'
-                                    : 'h-[60svh] min-h-80 lg:h-[68vh]',
+                                    : 'h-[60svh] min-h-80 lg:h-auto lg:min-h-96 lg:flex-1',
                             )
                         "
                     >
@@ -855,6 +936,7 @@ watch(
                             :vector-id="lens"
                             :placing="placing !== null"
                             :area="area"
+                            :home="home.bounds"
                             @select="select"
                             @hover="(id) => (hoveredId = id)"
                             @place="placeAt"
@@ -866,7 +948,11 @@ watch(
                             :timeline="timelineOpen"
                             :expanded="expanded"
                             :reviewer="isAdmin"
-                            :fit-label="area ? 'Back to your area' : undefined"
+                            :fit-label="
+                                area
+                                    ? 'Back to your area'
+                                    : `Back to ${home.name}`
+                            "
                             @layer="(key) => (layers[key] = !layers[key])"
                             @follow="follow = !follow"
                             @timeline="openTimeline"
@@ -1054,78 +1140,37 @@ watch(
                     @close="closeTimeline"
                 />
 
-                <MapLegend :reviewer="isAdmin" />
+                <details class="shrink-0 text-xs" :open="!isAdmin">
+                    <summary
+                        class="w-fit cursor-pointer font-medium text-muted-foreground hover:text-foreground"
+                    >
+                        Legend
+                    </summary>
+                    <MapLegend class="mt-2" :reviewer="isAdmin" />
+                </details>
             </div>
 
-            <aside class="min-w-0 space-y-3 self-start">
-                <MapPlaceDetail
-                    v-if="selected"
-                    ref="detail"
-                    :place="selected"
-                    :places="places"
-                    :links="links"
-                    :vectors="vectors"
-                    :now="now"
-                    @select="(id) => select(id, true)"
-                    @close="select(null)"
-                />
-
-                <MapBusinessDetail
-                    v-if="selectedBusiness"
-                    :business="selectedBusiness"
-                    :neighbors="businessNeighbors"
-                    :rules="screeningRules"
-                    :can-propose="canPropose"
-                    :can-analyze="isAdmin"
-                    @voted="businessLayer.reload"
-                    @select="(id) => selectBusiness(id, true)"
-                    @close="selectBusiness(null)"
-                />
-
-                <div
-                    role="tablist"
-                    aria-label="Side panel"
-                    class="flex gap-1 rounded-lg bg-muted p-1 text-sm"
-                >
-                    <button
-                        v-for="tab in tabs"
-                        :key="tab.value"
-                        type="button"
-                        role="tab"
-                        :aria-selected="panel === tab.value"
-                        :class="
-                            cn(
-                                'flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition-colors',
-                                panel === tab.value
-                                    ? 'bg-background text-foreground shadow-xs'
-                                    : 'text-muted-foreground hover:text-foreground',
-                            )
-                        "
-                        @click="panel = tab.value"
-                    >
-                        {{ tab.label }}
-                        <span
-                            v-if="tab.count !== undefined"
-                            class="text-xs text-muted-foreground tabular-nums"
-                            >{{ tab.count }}</span
-                        >
-                    </button>
-                </div>
-
+            <MapSidePanel
+                v-model="panel"
+                :tabs="tabs"
+                :detail-open="detailOpen"
+                @back="closeDetail"
+            >
                 <MapActivityFeed
                     v-if="isAdmin && panel === 'activity'"
-                    class="max-h-[60vh] overflow-y-auto"
+                    class="min-h-0 flex-1 overflow-y-auto"
                     :events="activity"
                     :place-ids="placeIds"
                     :now="now"
                     @select="(id) => select(id, true)"
                 />
 
-                <MapOverview
+                <div
                     v-else-if="panel === 'overview'"
-                    :overview="overview"
-                    :reviewer="isAdmin"
-                />
+                    class="min-h-0 flex-1 overflow-y-auto"
+                >
+                    <MapOverview :overview="overview" :reviewer="isAdmin" />
+                </div>
 
                 <MapBusinessList
                     v-else-if="panel === 'businesses'"
@@ -1141,9 +1186,14 @@ watch(
                     :truncated="businessLayer.truncated.value"
                     :areas="businessLayer.areas.value"
                     :selected-id="selectedBusinessId"
+                    :runs="businessLayer.runs.value"
+                    :can-screen="isAdmin"
+                    :screening="screening"
+                    :now="now"
                     @select="(id) => selectBusiness(id, true)"
                     @retry="businessLayer.reload"
                     @enable="layers.businesses = true"
+                    @screen="screenCenter"
                 />
 
                 <template v-else>
@@ -1178,57 +1228,39 @@ watch(
                             Widen to {{ widerRadius }} mi
                         </button>
                     </p>
+                    <MapUnplacedList
+                        :places="unplaced"
+                        :count="unplacedCount"
+                        :placing-id="placing?.id ?? null"
+                        @place="startPlacing"
+                    />
                 </template>
-            </aside>
+
+                <template #detail>
+                    <MapPlaceDetail
+                        v-if="selected"
+                        ref="detail"
+                        :place="selected"
+                        :places="places"
+                        :links="links"
+                        :vectors="vectors"
+                        :now="now"
+                        @select="(id) => select(id, true)"
+                        @close="select(null)"
+                    />
+                    <MapBusinessDetail
+                        v-else-if="selectedBusiness"
+                        :business="selectedBusiness"
+                        :neighbors="businessNeighbors"
+                        :rules="screeningRules"
+                        :can-propose="canPropose"
+                        :can-analyze="isAdmin"
+                        @voted="businessLayer.reload"
+                        @select="(id) => selectBusiness(id, true)"
+                        @close="selectBusiness(null)"
+                    />
+                </template>
+            </MapSidePanel>
         </div>
-
-        <section v-if="unplaced.length" class="space-y-3">
-            <Heading
-                variant="small"
-                title="Not on the map"
-                description="These targets have searches or open leads but no location. Place them on the map to see them there."
-            />
-            <ul class="divide-y rounded-xl border">
-                <li
-                    v-for="place in unplaced"
-                    :key="place.id"
-                    class="flex items-center gap-3 p-3"
-                >
-                    <div class="min-w-0 flex-1">
-                        <Link
-                            :href="showTarget(place.id)"
-                            class="block truncate font-medium hover:underline"
-                        >
-                            {{ place.name }}
-                        </Link>
-                        <div class="truncate text-xs text-muted-foreground">
-                            {{ placeSummary(place) }}
-                        </div>
-                    </div>
-                    <button
-                        type="button"
-                        :aria-pressed="placing?.id === place.id"
-                        class="flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-                        @click="startPlacing(place)"
-                    >
-                        <MapPin class="size-3.5" /> Place on map
-                    </button>
-                    <Link
-                        :href="editTarget(place.id)"
-                        class="text-sm text-muted-foreground hover:text-foreground hover:underline"
-                    >
-                        Edit
-                    </Link>
-                </li>
-            </ul>
-        </section>
-
-        <p v-if="unplacedCount" class="text-sm text-muted-foreground">
-            {{ plural(unplacedCount, 'active target') }}
-            {{ unplacedCount === 1 ? "doesn't" : "don't" }} have a location yet.
-            <Link :href="targetsIndex()" class="text-primary hover:underline">
-                Browse targets
-            </Link>
-        </p>
     </div>
 </template>

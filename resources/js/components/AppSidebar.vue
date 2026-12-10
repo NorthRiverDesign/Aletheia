@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
 import {
+    Building2,
     ClipboardCheck,
     Crosshair,
+    Gauge,
     Library,
     MapIcon,
     MapPin,
@@ -22,58 +24,86 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
-import { map } from '@/routes';
+import { admin, map } from '@/routes';
 import { index as analysesIndex } from '@/routes/analyses';
+import { index as businessesIndex } from '@/routes/businesses';
 import { index as findingsIndex } from '@/routes/findings';
 import { index as membersIndex } from '@/routes/members';
 import { index as referencesIndex } from '@/routes/reference-sources';
 import { index as targetsIndex } from '@/routes/targets';
 import { index as vectorsIndex } from '@/routes/vectors';
-import type { NavItem } from '@/types';
+import type { NavGroup } from '@/types';
 
 const page = usePage();
 
-const mainNavItems = computed<NavItem[]>(() => [
-    {
-        title: 'Map',
-        href: map(),
-        icon: MapIcon,
-    },
-    {
-        title: 'Vectors',
-        href: vectorsIndex(),
-        icon: Crosshair,
-    },
-    {
-        title: 'Targets',
-        href: targetsIndex(),
-        icon: MapPin,
-    },
-    {
-        title: 'Reference data',
-        href: referencesIndex(),
-        icon: Library,
-    },
-    ...(page.props.auth.user.is_admin
-        ? [
-              {
-                  title: 'Analyses',
-                  href: analysesIndex(),
-                  icon: ScanSearch,
-              },
-              {
-                  title: 'Review queue',
-                  href: findingsIndex(),
-                  icon: ClipboardCheck,
-              },
-              {
-                  title: 'Members',
-                  href: membersIndex(),
-                  icon: Users,
-              },
-          ]
-        : []),
-]);
+const groups = computed<NavGroup[]>(() => {
+    const reviewer = page.props.auth.user.is_admin;
+
+    return [
+        {
+            label: 'Investigate',
+            items: [
+                { title: 'Map', href: map(), icon: MapIcon },
+                {
+                    title: 'Businesses',
+                    href: businessesIndex(),
+                    icon: Building2,
+                },
+                { title: 'Targets', href: targetsIndex(), icon: MapPin },
+            ],
+        },
+        ...(reviewer
+            ? [
+                  {
+                      label: 'Review',
+                      items: [
+                          {
+                              title: 'Review queue',
+                              href: findingsIndex(),
+                              icon: ClipboardCheck,
+                              badge: page.props.attention?.review,
+                          },
+                          {
+                              title: 'Analyses',
+                              href: analysesIndex(),
+                              icon: ScanSearch,
+                          },
+                      ],
+                  },
+              ]
+            : []),
+        {
+            label: 'Knowledge',
+            items: [
+                {
+                    title: 'Fraud vectors',
+                    href: vectorsIndex(),
+                    icon: Crosshair,
+                },
+                {
+                    title: 'Data sources',
+                    href: referencesIndex(),
+                    icon: Library,
+                },
+            ],
+        },
+        ...(reviewer
+            ? [
+                  {
+                      label: 'Administration',
+                      items: [
+                          { title: 'Overview', href: admin(), icon: Gauge },
+                          {
+                              title: 'Members',
+                              href: membersIndex(),
+                              icon: Users,
+                          },
+                      ],
+                  },
+              ]
+            : []),
+    ];
+});
 </script>
 
 <template>
@@ -91,7 +121,7 @@ const mainNavItems = computed<NavItem[]>(() => [
         </SidebarHeader>
 
         <SidebarContent>
-            <NavMain :items="mainNavItems" />
+            <NavMain :groups="groups" />
         </SidebarContent>
 
         <SidebarFooter>

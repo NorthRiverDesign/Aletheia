@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { RefreshCw } from '@lucide/vue';
+import { RefreshCw, ScanSearch } from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
+import BusinessMark from '@/components/BusinessMark.vue';
+import ScreeningRunStatus from '@/components/ScreeningRunStatus.vue';
 import type { BusinessLayerStatus } from '@/composables/useBusinessLayer';
 import { formatMiles } from '@/composables/useNearMe';
-import { flagColor, ruleDetail } from '@/lib/businesses';
+import { ruleDetail } from '@/lib/businesses';
 import { cn } from '@/lib/utils';
 import { show as showBusiness } from '@/routes/businesses';
 import type {
     MapBusiness,
     ScreenedAreaSummary,
     ScreeningRuleDetail,
+    ScreeningRun,
 } from '@/types';
 
 const props = defineProps<{
@@ -30,12 +33,19 @@ const props = defineProps<{
     truncated: boolean;
     areas: ScreenedAreaSummary[];
     selectedId: number | null;
+    runs: ScreeningRun[];
+    /** Admins screen the county at the map's center. */
+    canScreen: boolean;
+    /** While a screening request is on its way. */
+    screening: boolean;
+    now: Date;
 }>();
 
 const emit = defineEmits<{
     select: [id: number];
     retry: [];
     enable: [];
+    screen: [];
 }>();
 
 const rule = defineModel<string | null>('rule', { required: true });
@@ -51,12 +61,31 @@ const date = (iso: string) =>
 </script>
 
 <template>
-    <div class="space-y-3">
+    <div class="flex min-h-0 flex-1 flex-col gap-3">
         <p class="text-xs text-muted-foreground">
-            Businesses whose public records match a fraud-vector pattern. A flag
-            is a reason to look closer, not a finding: most have an innocent
-            explanation.
+            Businesses whose public records match a fraud-vector pattern, and
+            ones members added or research found. A flag is a reason to look
+            closer, not a finding: most have an innocent explanation.
         </p>
+
+        <ScreeningRunStatus
+            v-for="run in runs"
+            :key="run.id"
+            :run="run"
+            :now="now"
+        />
+
+        <Button
+            v-if="canScreen && enabled"
+            type="button"
+            variant="secondary"
+            size="sm"
+            class="w-fit"
+            :disabled="screening"
+            @click="emit('screen')"
+        >
+            <ScanSearch /> Screen the county at the map's center
+        </Button>
 
         <div
             v-if="!enabled"
@@ -130,20 +159,34 @@ const date = (iso: string) =>
                 class="rounded-xl border border-dashed p-4 text-sm text-muted-foreground"
             >
                 No business data for this part of the map yet. Businesses are
-                screened county by county.
+                screened county by county{{
+                    canScreen
+                        ? ': screen this one with the button above.'
+                        : '; a reviewer can screen this one.'
+                }}
             </p>
 
             <template v-else>
-                <p
-                    v-for="area in areas"
-                    :key="`${area.state}-${area.name}`"
-                    class="text-xs text-muted-foreground"
-                >
-                    {{ area.name }} County, {{ area.state }}, screened
-                    {{ date(area.screened_at) }}:
-                    {{ area.businesses_checked.toLocaleString() }} businesses
-                    checked, {{ area.flagged.toLocaleString() }} flagged.
-                </p>
+                <details class="shrink-0 text-xs text-muted-foreground">
+                    <summary class="cursor-pointer hover:text-foreground">
+                        {{
+                            areas.length === 1
+                                ? `${areas[0].name} County, ${areas[0].state}, screened`
+                                : `${areas.length} counties screened here`
+                        }}
+                    </summary>
+                    <p
+                        v-for="area in areas"
+                        :key="`${area.state}-${area.name}`"
+                        class="mt-1"
+                    >
+                        {{ area.name }} County, {{ area.state }}, screened
+                        {{ date(area.screened_at) }}:
+                        {{ area.businesses_checked.toLocaleString() }}
+                        businesses checked,
+                        {{ area.flagged.toLocaleString() }} flagged.
+                    </p>
+                </details>
 
                 <p
                     v-if="!businesses.length"
@@ -158,7 +201,7 @@ const date = (iso: string) =>
 
                 <ul
                     v-else
-                    class="divide-y overflow-y-auto rounded-xl border lg:max-h-[50vh]"
+                    class="divide-y overflow-y-auto rounded-xl border lg:min-h-0"
                 >
                     <li
                         v-for="business in businesses"
@@ -170,13 +213,9 @@ const date = (iso: string) =>
                             )
                         "
                     >
-                        <span
-                            class="size-2.5 shrink-0 rounded-full"
-                            :style="{
-                                backgroundColor: flagColor(
-                                    business.flags.length,
-                                ),
-                            }"
+                        <BusinessMark
+                            :rules="business.flags.map((flag) => flag.rule)"
+                            :origin="business.origin.value"
                         />
                         <button
                             type="button"
@@ -209,7 +248,7 @@ const date = (iso: string) =>
                                                 ruleDetail(rules, flag.rule)
                                                     ?.label ?? flag.rule,
                                         )
-                                        .join(' · ')
+                                        .join(' · ') || business.origin.label
                                 }}
                             </span>
                         </button>

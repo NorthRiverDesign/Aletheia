@@ -2,6 +2,7 @@
 
 namespace App\Services\Analysis;
 
+use App\Models\Business;
 use App\Models\Finding;
 use App\Models\Target;
 use App\Models\Vector;
@@ -13,12 +14,13 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Runs analyses and fact checks on Grok through xAI's Responses API, optionally with its server-side web search.
+ * Runs analyses, fact checks and business deep dives on Grok through xAI's Responses API,
+ * optionally with its server-side web search.
  *
  * Requests are stateless (`store: false`): nothing is kept on xAI's side, and a
  * follow-up replays the conversation instead of referencing a stored response.
  */
-class GrokFraudAnalyzer implements FindingVerifier, FraudAnalyzer
+class GrokFraudAnalyzer implements BusinessResearcher, FindingVerifier, FraudAnalyzer
 {
     /**
      * Shared by every analysis so requests reach the server holding the cached system prompt.
@@ -29,6 +31,11 @@ class GrokFraudAnalyzer implements FindingVerifier, FraudAnalyzer
      * Shared by every fact check, whose system prompt differs from the analysis one.
      */
     private const VERIFICATION_CACHE_KEY = 'aletheia-verification';
+
+    /**
+     * Shared by every deep dive, whose system prompt differs from the other two.
+     */
+    private const DEEP_DIVE_CACHE_KEY = 'aletheia-deep-dive';
 
     /**
      * Ticks per US dollar in `usage.cost_in_usd_ticks`.
@@ -79,6 +86,23 @@ class GrokFraudAnalyzer implements FindingVerifier, FraudAnalyzer
         );
 
         return VerificationResult::fromToolInput($arguments, $model, $usage);
+    }
+
+    public function research(Business $business, array $known, array $neighbors, References $references): DeepDiveResult
+    {
+        [$arguments, $model, $usage] = $this->callTool(
+            instructions: DeepDivePrompt::system($references->global),
+            prompt: DeepDivePrompt::user($business, $known, $neighbors, $references, $this->webSearch),
+            tool: [
+                'name' => DeepDivePrompt::TOOL_NAME,
+                'description' => 'Record the summary, risk score, people, organizations, addresses and concerns found for the business. Call this once, at the end.',
+                'parameters' => DeepDivePrompt::deepDiveSchema(),
+            ],
+            cacheKey: self::DEEP_DIVE_CACHE_KEY,
+            output: 'its research',
+        );
+
+        return DeepDiveResult::fromToolInput($arguments, $model, $usage);
     }
 
     /**

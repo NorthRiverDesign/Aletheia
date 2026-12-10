@@ -3,6 +3,21 @@ export type Option<T extends string = string> = {
     label: string;
 };
 
+export type MapBounds = {
+    south: number;
+    west: number;
+    north: number;
+    east: number;
+};
+
+/** The region maps open on until a member picks their own area, e.g. Metro Detroit. */
+export type HomeRegion = {
+    name: string;
+    /** Two-letter code; new businesses default to it. */
+    state: string;
+    bounds: MapBounds;
+};
+
 export type ProposalStatus = 'proposed' | 'active' | 'rejected' | 'archived';
 export type AnalysisStatus = 'queued' | 'running' | 'completed' | 'failed';
 export type FindingStatus = 'pending' | 'escalated' | 'dismissed';
@@ -291,10 +306,13 @@ export type BusinessFlag = {
     facts: string[];
 };
 
-/** A business that matched a screening rule. Money is in whole cents. */
+export type BusinessOrigin = 'screening' | 'member' | 'research';
+
+/** A business worth a look: flagged by screening, added by a member, or found by research. Money is in whole cents. */
 export type MapBusiness = {
     id: number;
     name: string;
+    origin: Option<BusinessOrigin>;
     address: string;
     city: string | null;
     state: string;
@@ -308,7 +326,10 @@ export type MapBusiness = {
     votes_count: number;
     has_voted: boolean;
     target_id: number | null;
-    screened_at: string;
+    /** Null for businesses that were never screened. */
+    screened_at: string | null;
+    /** Reviewers only, on the business list. */
+    deep_dive?: { status: AnalysisStatus; risk_score: number | null } | null;
 };
 
 export type ScreenedAreaSummary = {
@@ -319,12 +340,30 @@ export type ScreenedAreaSummary = {
     screened_at: string;
 };
 
+/** One screening of one county, started from the app. */
+export type ScreeningRun = {
+    id: number;
+    county: string;
+    state: string;
+    county_fips: string;
+    status: AnalysisStatus;
+    stage: string | null;
+    progress: number | null;
+    error: string | null;
+    result: { checked: number; flagged: number } | null;
+    created_at: string | null;
+    started_at: string | null;
+    finished_at: string | null;
+};
+
 /** The flagged businesses in a map view, and whether the view was screened at all. */
 export type BusinessView = {
     businesses: MapBusiness[];
     truncated: boolean;
     covered: boolean;
     areas: ScreenedAreaSummary[];
+    /** Screenings in progress anywhere, and recent failures for admins. */
+    runs: ScreeningRun[];
 };
 
 export type PppLoanRecord = {
@@ -347,4 +386,95 @@ export type FederalRecord = {
 
 export type BusinessProfile = MapBusiness & {
     records: { ppp: PppLoanRecord[]; federal: FederalRecord[] };
+    /** Why a member added it. */
+    notes: string | null;
+    adder: string | null;
+};
+
+export type LinkKind = 'person' | 'organization' | 'address';
+
+/** A person, organization or address tied to a business, with the record it comes from. */
+export type BusinessLink = {
+    id: number;
+    kind: Option<LinkKind>;
+    role: string | null;
+    name: string;
+    street: string | null;
+    city: string | null;
+    state: string | null;
+    zip5: string | null;
+    detail: string | null;
+    source_url: string | null;
+    origin: Option<'research' | 'member'>;
+    verified: boolean;
+};
+
+/** What a business's icon is drawn from. */
+export type BusinessMarkData = {
+    rules: string[];
+    origin: BusinessOrigin;
+};
+
+/** Another business tied to this one, and why. */
+export type LinkedBusiness = BusinessMarkData & {
+    id: number;
+    name: string;
+    city: string | null;
+    flag_count: number;
+    reasons: string[];
+    /** The links here the tie runs through; empty when it runs straight to this business. */
+    via: number[];
+};
+
+/** Other businesses Aletheia holds at the same address or under the same name. */
+export type BusinessMatches = {
+    same_address: (BusinessMarkData & { id: number; name: string })[];
+    same_name: (BusinessMarkData & {
+        id: number;
+        name: string;
+        address: string;
+        city: string | null;
+    })[];
+};
+
+/** Federal awards to the business's name, looked up live. */
+export type LiveAwards = {
+    status: 'loaded' | 'failed';
+    awards: {
+        recipient_id: string;
+        name: string;
+        kind: string;
+        amount_cents: number;
+    }[];
+};
+
+export type BusinessLeadSummary = {
+    id: number;
+    title: string;
+    risk_score: number;
+};
+
+/** Reviewers only: leads on the business's own target, and elsewhere that name it. */
+export type BusinessLeads = {
+    target: BusinessLeadSummary[];
+    mentions: (BusinessLeadSummary & { target: string | null })[];
+};
+
+/** AI research into one business. */
+export type DeepDive = {
+    id: number;
+    status: Option<AnalysisStatus>;
+    summary: string | null;
+    risk_score: number | null;
+    concerns: { title: string; detail: string; url: string | null }[];
+    model: string | null;
+    error: string | null;
+    cost_usd: number | null;
+    web_searches: number | null;
+    requester?: string | null;
+    created_at: string | null;
+    started_at: string | null;
+    completed_at: string | null;
+    /** When it may run again, while a completed one cools down. */
+    cooldown_until: string | null;
 };

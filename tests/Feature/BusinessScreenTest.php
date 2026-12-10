@@ -1,9 +1,14 @@
 <?php
 
+use App\Enums\AnalysisStatus;
+use App\Enums\BusinessOrigin;
 use App\Enums\ScreeningRule;
 use App\Enums\UsState;
+use App\Jobs\ScreenCounty;
 use App\Models\Business;
+use App\Models\DeepDive;
 use App\Models\ScreenedArea;
+use App\Models\ScreeningRun;
 use App\Models\Target;
 use App\Models\User;
 use App\Models\Vote;
@@ -202,6 +207,56 @@ test('a rerun drops businesses that no longer match, but keeps one under investi
     expect(count(Http::recorded(fn (Request $request) => str_contains($request->url(), 'geocoding'))))->toBe($geocodedBefore);
 });
 
+test('a rerun never removes businesses members added or research found, or ones researched', function () {
+    fakeScreeningServices(macombRecipients());
+    $screen = app(BusinessScreen::class);
+    $screen->run($this->area, [pppFile(macombLoans())]);
+
+    $researched = Business::where('name', 'Beta Inc')->sole();
+    DeepDive::factory()->for($researched)->create();
+    $added = Business::factory()->create(['name' => 'MEMBER TIP LLC', 'origin' => BusinessOrigin::Member, 'county_fips' => $this->area['county_fips'], 'flags' => [], 'flag_count' => 0]);
+    $found = Business::factory()->create(['name' => 'FOUND BY AI LLC', 'origin' => BusinessOrigin::Research, 'county_fips' => $this->area['county_fips'], 'flags' => [], 'flag_count' => 0]);
+
+    $result = $screen->run($this->area, [pppFile([macombLoans()[0]])]);
+
+    expect($result['kept'])->toBe(1)
+        ->and($researched->fresh())->flags->toBe([])->rules->toBe([])->flag_count->toBe(0)
+        ->and($added->fresh())->not->toBeNull()
+        ->and($found->fresh())->not->toBeNull();
+});
+
+test('a screening run from the app screens its county, reports progress and prunes older runs', function () {
+    fakeScreeningServices(macombRecipients());
+    $file = pppFile(macombLoans());
+    config(['businesses.ppp.files' => [$file => null]]);
+    $old = ScreeningRun::factory()->create(['status' => AnalysisStatus::Failed, 'finished_at' => now()->subDay()]);
+    $run = ScreeningRun::factory()->create();
+
+    ScreenCounty::dispatchSync($run);
+
+    expect($run->refresh())
+        ->status->toBe(AnalysisStatus::Completed)
+        ->progress->toBe(100)
+        ->stage->toBeNull()
+        ->and($run->result['flagged'])->toBeGreaterThan(0)
+        ->and(ScreenedArea::sole()->name)->toBe('Macomb')
+        ->and(ScreeningRun::find($old->id))->toBeNull();
+});
+
+test('a failed screening run records why', function () {
+    fakeScreeningServices(macombRecipients());
+    config(['businesses.ppp.files' => [pppFile(macombLoans(), 'Not,The,Right,Header') => null]]);
+    $run = ScreeningRun::factory()->create();
+
+    try {
+        ScreenCounty::dispatchSync($run);
+    } catch (DatasetUnreadable $exception) {
+        (new ScreenCounty($run))->failed($exception);
+    }
+
+    expect($run->refresh())->status->toBe(AnalysisStatus::Failed)->error->toContain('missing columns');
+});
+
 test('a file that changed shape stops the run before anything is touched', function () {
     fakeScreeningServices();
     $existing = Business::factory()->create();
@@ -214,7 +269,7 @@ test('a file that changed shape stops the run before anything is touched', funct
 
 test('a download that ends early stops the run', function () {
     fakeScreeningServices();
-    config(['businesses.ppp.files' => ['https://data.sba.gov/files/ppp.csv']]);
+    config(['businesses.ppp.files' => ['https://data.sba.gov/files/ppp.csv' => null]]);
     Http::fake(['data.sba.gov/*' => Http::response(PPP_HEADER."\r\n", 200, ['Content-Length' => '900000'])]);
 
     expect(fn () => app(BusinessScreen::class)->run($this->area))

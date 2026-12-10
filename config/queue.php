@@ -40,8 +40,9 @@ return [
             'connection' => env('DB_QUEUE_CONNECTION'),
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => env('DB_QUEUE', 'default'),
-            // Must exceed the longest job timeout (RunAnalysis allows 900s).
-            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 960),
+            // Must exceed the longest job timeout (ScreenCounty allows 1,800s), or a second worker
+            // starts a job that is still running.
+            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 1860),
             'after_commit' => false,
         ],
 

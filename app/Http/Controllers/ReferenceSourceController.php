@@ -6,7 +6,10 @@ use App\Enums\ReferenceOrigin;
 use App\Enums\UsState;
 use App\Http\Requests\StoreReferenceSourceRequest;
 use App\Http\Resources\ReferenceSourceResource;
+use App\Http\Resources\ScreeningRunResource;
 use App\Models\ReferenceSource;
+use App\Models\ScreeningRun;
+use App\Services\DataCoverage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -16,13 +19,18 @@ use Inertia\Response;
 class ReferenceSourceController extends Controller
 {
     /**
-     * The catalog analyses start from: national datasets for every target, and state ones for targets there.
+     * Where Aletheia's data comes from: the datasets it reads into its own records, with what each
+     * contributed, and the research links analyses and deep dives start from (national ones for
+     * every target, state ones for targets and businesses there).
      */
-    public function index(Request $request): Response
+    public function index(Request $request, DataCoverage $coverage): Response
     {
         Gate::authorize('viewAny', ReferenceSource::class);
 
         return Inertia::render('references/Index', [
+            'datasets' => $coverage->datasets(),
+            'areas' => $coverage->areas(),
+            'runs' => ScreeningRunResource::collection(ScreeningRun::query()->shownTo($request->user())->get())->resolve($request),
             'sources' => ReferenceSource::query()
                 ->whereNull('target_id')
                 ->visibleTo($request->user())
@@ -33,7 +41,10 @@ class ReferenceSourceController extends Controller
                 ->map(fn (ReferenceSource $source) => ReferenceSourceResource::make($source)->resolve($request))
                 ->all(),
             'states' => UsState::options(),
-            'can' => ['manage' => $request->user()->can('create', ReferenceSource::class)],
+            'can' => [
+                'manage' => $request->user()->can('create', ReferenceSource::class),
+                'screen' => $request->user()->can('create', ScreeningRun::class),
+            ],
         ]);
     }
 

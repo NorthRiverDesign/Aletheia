@@ -49,6 +49,23 @@ final class RecordKeys
     }
 
     /**
+     * A county name as PPP spells it ("SAINT CLAIR") and as the Census does ("St. Clair") alike.
+     */
+    public static function county(string $name): string
+    {
+        $words = array_map(
+            fn (string $word): string => match ($word) {
+                'ST' => 'SAINT',
+                'STE' => 'SAINTE',
+                default => $word,
+            },
+            self::words($name),
+        );
+
+        return implode(' ', $words);
+    }
+
+    /**
      * Upper-case words with punctuation removed. Dots and apostrophes join ("L.L.C." is "LLC").
      *
      * @return list<string>

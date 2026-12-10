@@ -1,13 +1,17 @@
 <?php
 
+use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AnalysisController;
 use App\Http\Controllers\BannedEmailDomainController;
 use App\Http\Controllers\BusinessController;
+use App\Http\Controllers\BusinessLinkController;
 use App\Http\Controllers\BusinessMapController;
+use App\Http\Controllers\DeepDiveController;
 use App\Http\Controllers\FindingController;
 use App\Http\Controllers\MapController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\ReferenceSourceController;
+use App\Http\Controllers\ScreeningRunController;
 use App\Http\Controllers\TargetController;
 use App\Http\Controllers\VectorController;
 use App\Http\Controllers\VerificationController;
@@ -28,8 +32,29 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('throttle:30,1')
         ->name('map.zip');
     Route::get('map/businesses', BusinessMapController::class)->name('map.businesses');
+    Route::get('screenings', [ScreeningRunController::class, 'index'])->name('screenings.index');
+    // A screening streams over a gigabyte of public data, so starting one is rationed.
+    Route::post('screenings', [ScreeningRunController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('screenings.store');
 
+    Route::get('businesses', [BusinessController::class, 'index'])->name('businesses.index');
+    // Each new business may be a Census geocoder request, so adding is rationed.
+    Route::post('businesses', [BusinessController::class, 'store'])
+        ->middleware('throttle:20,1')
+        ->name('businesses.store');
     Route::get('businesses/{business}', [BusinessController::class, 'show'])->name('businesses.show');
+    Route::post('businesses/{business}/deep-dives', [DeepDiveController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('businesses.deep-dives.store');
+    Route::post('businesses/{business}/links', [BusinessLinkController::class, 'store'])
+        ->middleware('throttle:30,1')
+        ->name('businesses.links.store');
+    Route::patch('business-links/{link}/verify', [BusinessLinkController::class, 'verify'])->name('business-links.verify');
+    Route::delete('business-links/{link}', [BusinessLinkController::class, 'destroy'])->name('business-links.destroy');
+    Route::post('business-links/{link}/track', [BusinessLinkController::class, 'track'])
+        ->middleware('throttle:20,1')
+        ->name('business-links.track');
     Route::post('businesses/{business}/vote', [VoteController::class, 'business'])
         ->middleware('throttle:60,1')
         ->name('businesses.vote');
@@ -57,6 +82,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::resource('reference-sources', ReferenceSourceController::class)->only(['index', 'store', 'destroy']);
     Route::patch('reference-sources/{reference_source}/verify', [ReferenceSourceController::class, 'verify'])->name('reference-sources.verify');
+
+    Route::get('admin', AdminController::class)->name('admin');
 
     Route::get('members', [MemberController::class, 'index'])->name('members.index');
     Route::put('members/{user}/ban', [MemberController::class, 'ban'])->name('members.ban');

@@ -1,23 +1,28 @@
 <script setup lang="ts">
+import { Navigation } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
     arc,
     createMap,
     defaultCenter,
     defaultZoom,
+    iconMarkup,
     L,
+    latLngBounds,
     riskColor,
     searchRadius,
     vectorColor,
 } from '@/lib/leaflet';
 import { isFresh, isRunning, plural } from '@/lib/mapPlaces';
-import type { MapLink, MapPlace } from '@/types';
+import type { MapBounds, MapLink, MapPlace } from '@/types';
 
 export type MapArea = {
     latitude: number;
     longitude: number;
     /** In meters. */
     radius: number;
+    /** The ZIP code it was found from, or null for the device's own location. */
+    zip?: string | null;
 };
 
 export type MapLayers = {
@@ -40,6 +45,8 @@ const props = defineProps<{
     layers: MapLayers;
     /** The member's own area: drawn as a ring, and framed instead of the places while set. */
     area?: MapArea | null;
+    /** The home region, e.g. Metro Detroit: framed when there is no area, instead of every place. */
+    home?: MapBounds | null;
 }>();
 
 const emit = defineEmits<{
@@ -805,14 +812,24 @@ function drawArea() {
         dashArray: '4 6',
         fillOpacity: 0.04,
     }).addTo(groups.home);
-    L.circleMarker(center, {
-        ...style,
-        radius: 6,
-        color: '#ffffff',
-        weight: 3,
-        fillColor: '#4f46e5',
-        fillOpacity: 1,
-    }).addTo(groups.home);
+    const origin = document.createElement('div');
+    origin.className = 'map-origin';
+    origin.innerHTML = `<span>${iconMarkup(Navigation, 12)}</span>`;
+
+    L.marker(center, {
+        pane: 'mapAreas',
+        icon: L.divIcon({ html: origin, className: '', iconSize: [36, 36] }),
+        keyboard: false,
+        // Hovering names it; a click goes through to the map like everywhere else in the area.
+        bubblingMouseEvents: true,
+    })
+        .bindTooltip(
+            props.area.zip
+                ? `Near ZIP code ${props.area.zip}`
+                : 'Your location',
+            { direction: 'top', offset: [0, -14] },
+        )
+        .addTo(groups.home);
 }
 
 function fit() {
@@ -828,6 +845,12 @@ function fit() {
         map.fitBounds(L.latLng(latitude, longitude).toBounds(radius * 2), {
             padding: [padding, padding],
         });
+
+        return;
+    }
+
+    if (props.home) {
+        map.fitBounds(latLngBounds(props.home));
 
         return;
     }
@@ -982,11 +1005,12 @@ watch(
 );
 
 // Only reframe when the set of places changes, so polling doesn't move the view. A member's own
-// area holds the frame instead, so a filter or a new target doesn't pull them away from it.
+// area or the home region holds the frame instead, so a filter or a new target doesn't pull them
+// away from it.
 watch(
     () => located.value.map((place) => place.id).join(','),
     () => {
-        if (!props.area) {
+        if (!props.area && !props.home) {
             fit();
         }
     },

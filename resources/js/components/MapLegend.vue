@@ -1,10 +1,47 @@
 <script setup lang="ts">
+import { Navigation } from '@lucide/vue';
+import { businessIcon, flagColor, ruleIcon } from '@/lib/businesses';
 import { riskColor, vectorColor } from '@/lib/leaflet';
 
 /** Members only see pins (numbered by votes) and clusters, so their key is short. */
 defineProps<{
     reviewer: boolean;
 }>();
+
+/** Business pins show what they were flagged for, or how they were found; they aren't findings. */
+const businessKeys = [
+    {
+        label: 'PPP loan above the payroll cap',
+        icon: ruleIcon('ppp_over_payroll_cap'),
+        color: flagColor(1),
+    },
+    {
+        label: 'Repeat PPP loans',
+        icon: ruleIcon('ppp_repeat_draw'),
+        color: flagColor(1),
+    },
+    {
+        label: 'Federal award recipients sharing an address',
+        icon: ruleIcon('shared_contractor_address'),
+        color: flagColor(1),
+    },
+    {
+        label: 'Many PPP borrowers at one address',
+        icon: ruleIcon('shared_borrower_address'),
+        color: flagColor(1),
+    },
+    {
+        label: 'Added by a member',
+        icon: businessIcon([], 'member'),
+        color: flagColor(0),
+    },
+    {
+        label: 'Found by AI research',
+        icon: businessIcon([], 'research'),
+        color: flagColor(0),
+    },
+    { label: 'Your location, for near me', icon: Navigation, color: '#0284c7' },
+];
 
 const pins = [
     { label: 'High risk', color: riskColor(75) },
@@ -36,11 +73,18 @@ const pins = [
             >
             Nearby places, grouped (select to zoom in)
         </li>
-        <li class="flex items-center gap-1.5">
+        <li
+            v-for="item in businessKeys"
+            :key="item.label"
+            class="flex items-center gap-1.5"
+        >
             <span
-                class="size-3 rounded-full border border-white bg-violet-500 shadow-sm"
-            />
-            Flagged business: a pattern to check, not a finding
+                class="flex size-4 items-center justify-center rounded-full text-white [&_svg]:size-2.5"
+                :style="{ backgroundColor: item.color }"
+            >
+                <component :is="item.icon" :stroke-width="2.5" />
+            </span>
+            {{ item.label }}
         </li>
     </ul>
     <ul
@@ -85,11 +129,18 @@ const pins = [
             >
             Nearby places, grouped
         </li>
-        <li class="flex items-center gap-1.5">
+        <li
+            v-for="item in businessKeys"
+            :key="item.label"
+            class="flex items-center gap-1.5"
+        >
             <span
-                class="size-3 rounded-full border border-white bg-violet-500 shadow-sm"
-            />
-            Flagged business: a pattern to check, not a finding
+                class="flex size-4 items-center justify-center rounded-full text-white [&_svg]:size-2.5"
+                :style="{ backgroundColor: item.color }"
+            >
+                <component :is="item.icon" :stroke-width="2.5" />
+            </span>
+            {{ item.label }}
         </li>
         <li class="flex items-center gap-1.5">
             <span class="h-1 w-4 rounded-full bg-purple-500" />
